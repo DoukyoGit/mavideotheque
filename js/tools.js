@@ -103,7 +103,7 @@ async function kodiCompare(){
    if(ignored.has(ignoreKey))continue;
    if(!tid){unidentified.push({title,year,ignoreKey,detail:(watched?'Kodi : vu':'Kodi : non vu')+' · aucun identifiant TMDB fourni par Kodi.'});continue}
    const candidates=byTmdb.get(tid)||[];
-   if(!candidates.length){if(watched)kodiOnly.push({title,year,ignoreKey,detail:'Kodi : vu · absent de ta vidéothèque · TMDB '+tid});continue}
+   if(!candidates.length){if(watched)kodiOnly.push({title,year,filmId:'t'+tid,ignoreKey,detail:'Kodi : vu · absent de ta vidéothèque · TMDB '+tid});continue}
    const seen=candidates.some(appWatched);
    if(seen&&!watched){const f=candidates.find(appWatched);appOnly.push({title:f.t||title,year:f.y||year,filmId:f.id,ignoreKey,detail:'Application : vu le '+f.w+' · Kodi : non vu · TMDB '+tid})}
    else if(watched&&!seen)kodiOnly.push({title:candidates[0].t||title,year:candidates[0].y||year,filmId:candidates[0].id,ignoreKey,detail:'Kodi : vu · application : non marqué vu · TMDB '+tid});
