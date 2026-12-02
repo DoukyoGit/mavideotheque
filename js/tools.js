@@ -195,7 +195,7 @@ async function createFullBackup(){
   for(const id of filmIds)if(!filmMap.has(id))throw new Error('Fiche locale absente : '+id);
   const createdAt=new Date().toISOString(),encoder=new TextEncoder();
   const source=new ReadableStream({start(controller){
-   const write=record=>controller.enqueue(encoder.encode(JSON.stringify(record)+'\n');
+   const write=record=>controller.enqueue(encoder.encode(JSON.stringify(record)+'\n'));
    write({type:'header',format:'mavideotheque-backup',version:1,createdAt});write({type:'index',data:index});
    for(let i=0;i<filmIds.length;i++){
     const id=filmIds[i],film=filmMap.get(id),csv=film.csv||{};
