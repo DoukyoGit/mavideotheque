@@ -119,7 +119,7 @@ function setKodiWorkflow(){setWorkflow('kodi')}
 let duplicateGroups=[];
 function duplicateTmdbId(id){const m=String(id||'').match(/^t(\\d+)/);return m?m[1]:null}
 function duplicateTitleKey(f){
- const title=String(f.t||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]+/g,' ').trim();
+ const title=String(f.t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]+/g,' ').trim();
  const year=String(f.y||'').trim();
  return title&&year?title+'|'+year:null;
 }
