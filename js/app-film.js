@@ -8,7 +8,20 @@ let gridScroll=0;
 function pcard(href,img,title,sub,ext,badge,rating){
   return `<a class="pcard" href="${esc(href)}"${ext?' target="_blank" rel="noopener"':''}>${img?`<img loading="lazy" src="${img}" alt="">`:`<div class="ph noimg">${esc((title||'?').slice(0,2))}</div>`}${rating!=null?`<span class="badge tmdb" title="Note moyenne TMDB">${fmtR(Number(rating))}</span>`:''}<b>${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:''}${badge?'<span class="inlib">Dans ma vidéothèque</span>':''}</a>`;
 }
-function detailHTML(f){
+const WISHLIST_KEY='wishlist';
+async function readWishlist(){const value=await window.VideothequeDB.getSetting(WISHLIST_KEY);return Array.isArray(value)?value:[]}
+async function writeWishlist(items){await window.VideothequeDB.setSetting(WISHLIST_KEY,items)}
+function wishlistSnapshot(f){const t=f.tmdb||{},c=f.csv||{};return {id:String(f.id),title:t.title||c.title||'Film sans titre',year:Number((t.releaseDate||'').slice(0,4))||c.year||null,releaseDate:t.releaseDate||null,posterPath:t.posterPath||null,overview:t.overview||'',voteAverage:Number(t.voteAverage)||null,addedAt:new Date().toISOString()}}
+async function toggleWishlist(id){const items=await readWishlist(),key=String(id),index=items.findIndex(item=>String(item.id)===key);let next,added;if(index>=0){next=items.filter(item=>String(item.id)!==key);added=false}else{const record=await getOrFetchTmdbDetail(key);next=[...items,wishlistSnapshot(record)];added=true}await writeWishlist(next);return {added,items:next}}
+async function showWishlist(){
+ const el=$('#detail');el.classList.remove('hide');el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><p class="mute">Chargement de la liste…</p>';
+ try{const items=(await readWishlist()).sort((a,b)=>String(b.addedAt||'').localeCompare(String(a.addedAt||'')));if(location.hash!=='#wishlist')return;
+ const cards=items.map(item=>{const title=item.title||'Film sans titre',local=ALL.find(f=>f.id===item.id),poster=item.posterPath?'<img loading="lazy" decoding="async" src="'+IMG+'w342'+esc(item.posterPath)+'" alt="">':'<div class="noimg">'+esc(title.slice(0,2))+'</div>',rating=item.voteAverage!=null?'<span class="badge tmdb" title="Note moyenne TMDB">'+fmtR(Number(item.voteAverage))+'</span>':'',personal=local&&local.r!=null?'<span class="badge '+rcls(Number(local.r))+'" title="Ma note : '+fmtR(local.r)+' / 10">'+fmtR(local.r)+'</span>':'',release=item.releaseDate?fmtLong(item.releaseDate):(item.year?String(item.year):'Date de sortie inconnue');return '<a class="saga-row" href="'+esc(filmHref(item.id,title))+'"><div class="saga-cover">'+poster+'<div class="saga-ratings">'+rating+personal+'</div></div><div class="saga-info"><h3>'+esc(title)+'</h3><div class="saga-release">'+esc(release)+'</div>'+(item.overview?'<p class="saga-overview">'+esc(item.overview)+'</p>':'<p class="saga-overview mute">Synopsis non disponible.</p>')+'</div></a>'}).join('');
+ el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><div class="wishlist-heading"><h1>Ma liste d’envies</h1><p class="meta-line">'+items.length+' film(s) à voir</p></div>'+(cards?'<div class="saga-grid wishlist-grid">'+cards+'</div>':'<p class="mute wishlist-empty">Ta liste est vide. Depuis une fiche de film, utilise le bouton « Ajouter à ma liste d’envies » pour conserver les films que tu souhaites voir.</p>');document.title='Ma liste d’envies · Ma vidéothèque';
+ }catch(error){if(location.hash==='#wishlist')el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><p class="mute">Impossible de charger la liste : '+esc(error.message||String(error))+'</p>'}
+}
+
+function detailHTML(f,isWishlisted=false){
   const t=f.tmdb||{},x=f.extra||{},c=f.csv||{},lib=new Set(ALL.map(a=>a.id));
   const title=t.title||c.title;
   const cast=(x.credits&&x.credits.cast&&x.credits.cast.length)?x.credits.cast:(t.cast||[]).map(a=>({id:a.id,name:a.name,character:a.character,profile_path:a.profilePath}));
@@ -37,7 +50,7 @@ function detailHTML(f){
   <div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div>
   <div class="hero" ${bd}><div class="hero-in">
     ${t.posterPath?`<img class="dposter" src="${IMG}w500${t.posterPath}" alt="Affiche de ${esc(title)}">`:''}
-    <div class='dinfo'><h1>${esc(title)}</h1>${t.tmdbId?`<div class="film-source-links"><a class="film-source-icon tmdb-source" href="https://www.themoviedb.org/movie/${encodeURIComponent(t.tmdbId)}" target="_blank" rel="noopener noreferrer" aria-label="Voir la fiche du film sur TMDB" title="Voir la fiche sur TMDB"><span aria-hidden="true">TMDB</span></a><a class="film-source-icon sc-source" href="https://www.senscritique.com/search?query=${encodeURIComponent([title,t.releaseDate&&t.releaseDate.slice(0,4)].filter(Boolean).join(' '))}" target="_blank" rel="noopener noreferrer" aria-label="Rechercher ce film sur SensCritique" title="Rechercher sur SensCritique"><span aria-hidden="true">SC</span></a></div>`:""}
+    <div class='dinfo'><h1>${esc(title)}</h1><button class="btn alt wishlist-toggle" type="button" data-wishlist-toggle="${esc(f.id)}" aria-pressed="${isWishlisted?'true':'false'}">${isWishlisted?'Retirer de ma liste d’envies':'Ajouter à ma liste d’envies'}</button>${t.tmdbId?`<div class="film-source-links"><a class="film-source-icon tmdb-source" href="https://www.themoviedb.org/movie/${encodeURIComponent(t.tmdbId)}" target="_blank" rel="noopener noreferrer" aria-label="Voir la fiche du film sur TMDB" title="Voir la fiche sur TMDB"><span aria-hidden="true">TMDB</span></a><a class="film-source-icon sc-source" href="https://www.senscritique.com/search?query=${encodeURIComponent([title,t.releaseDate&&t.releaseDate.slice(0,4)].filter(Boolean).join(' '))}" target="_blank" rel="noopener noreferrer" aria-label="Rechercher ce film sur SensCritique" title="Rechercher sur SensCritique"><span aria-hidden="true">SC</span></a></div>`:""}
       ${t.originalTitle&&t.originalTitle!==title?`<p class="orig">${esc(t.originalTitle)}</p>`:''}
       
       <p class="meta-line">${[[t.releaseDate&&t.releaseDate.slice(0,4),fmtM(t.runtime),t.certificationFR].filter(Boolean).map(esc).join(' · '),(t.genres||[]).map((g,i)=>{const id=(t.genreIds||[])[i];return id?`<a class='genre-link' href='https://www.themoviedb.org/genre/${encodeURIComponent(id)}-${norm(g).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}/movie' target='_blank' rel='noopener noreferrer' title='Voir les films de ce genre sur TMDB'>${esc(g)}</a>`:`<span class='genre-link'>${esc(g)}</span>`}).join(", ")].filter(Boolean).join(' · ')}</p>
@@ -64,7 +77,9 @@ async function showDetail(id){
     const filmTitle=(f.tmdb&&f.tmdb.title)||(f.csv&&f.csv.title)||'Film';
     const canonicalHash=filmHref(id,filmTitle);
     if(location.hash!==canonicalHash)history.replaceState(history.state,'',location.pathname+location.search+canonicalHash);
-    el.innerHTML=detailHTML(f);
+    const wishlist=await readWishlist();
+    if(currentFilmRouteId()!==String(id))return;
+    el.innerHTML=detailHTML(f,wishlist.some(item=>String(item.id)===String(f.id)));
     document.title=filmTitle+' · Ma vidéothèque';
   }catch(e){if(currentFilmRouteId()!==String(id))return;el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><p class="mute">Impossible d’afficher ce film : '+esc(e.message)+'</p>'}
 }
@@ -115,7 +130,9 @@ async function showSaga(id){
  }
 }
 
-$('#detail').addEventListener('click',e=>{
+$('#detail').addEventListener('click',async e=>{
+ const wishlistButton=e.target.closest('[data-wishlist-toggle]');
+ if(wishlistButton){const id=wishlistButton.dataset.wishlistToggle;wishlistButton.disabled=true;try{const result=await toggleWishlist(id);wishlistButton.textContent=result.added?'Retirer de ma liste d’envies':'Ajouter à ma liste d’envies';wishlistButton.setAttribute('aria-pressed',String(result.added))}catch(error){wishlistButton.textContent='Erreur — réessayer';console.error('Liste d’envies',error)}finally{wishlistButton.disabled=false}return}
  const edit=e.target.closest('.scorebox[data-edit-personal]');
  if(edit){const dialog=$('#personalEditDialog');if(dialog&&!dialog.open)dialog.showModal();return}
  const close=e.target.closest('[data-close-personal]');
