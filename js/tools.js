@@ -180,29 +180,34 @@ function setWorkflow(which){
   $('#'+id).classList.toggle('alt',!active);
   $('#'+id).setAttribute('aria-pressed',String(active));
  }
- const hints={token:'Gestion du jeton TMDB. Il est conservé dans IndexedDB sur cet appareil et n’est pas inclus dans les sauvegardes de la vidéothèque.',export:'Parcours export sélectionné. Aucun identifiant ni connexion à Letterboxd n’est nécessaire.',backup:'Sauvegarde complète sélectionnée. Les fiches détaillées et le cache des sagas sont inclus ; aucune donnée n’est remplacée.',kodi:'Comparaison Kodi sélectionnée. Connexion locale en lecture seule ; aucun jeton requis.',duplicates:'Détection des fiches qui partagent le même identifiant TMDB. Les suppressions sont déclenchées individuellement après ton choix.'};
+ const hints={token:'Gestion du jeton TMDB. Il est conservé dans IndexedDB sur cet appareil et n’est pas inclus dans les sauvegardes de la vidéothèque.',export:'Parcours export sélectionné. Aucun identifiant ni connexion à Letterboxd n’est nécessaire.',backup:'Sauvegarde légère sélectionnée. Les identifiants et données personnelles sont conservés ; les données TMDB sont récupérées à la demande.',kodi:'Comparaison Kodi sélectionnée. Connexion locale en lecture seule ; aucun jeton requis.',duplicates:'Détection des fiches qui partagent le même identifiant TMDB. Les suppressions sont déclenchées individuellement après ton choix.'};
  $('#workflowHint').textContent=hints[which]||'Sélectionne un parcours pour afficher uniquement les outils correspondants.';
  if(isExport)loadExportIndex();
 }
 async function createFullBackup(){
- const button=$('#createBackup'),status=$('#backupCreateStatus');if(button.disabled)return;button.disabled=true;setStatus(status,'Lecture de la base locale…');
+ const button=$('#createBackup'),status=$('#backupCreateStatus');if(button.disabled)return;button.disabled=true;setStatus(status,'Lecture des données personnelles…');
  try{
   if(typeof CompressionStream==='undefined')throw new Error('La compression native n’est pas disponible dans ce navigateur.');
-  const [index,films,sagas]=await Promise.all([window.VideothequeDB.getIndex(),window.VideothequeDB.getAllFilms(),window.VideothequeDB.getAllSagas()]);
-  if(!index||!Array.isArray(index.films))throw new Error('Aucune base locale active. Importe une sauvegarde complète.');
-  const filmMap=new Map(films.map(f=>[f.id,f])),sagaMap=new Map(sagas.map(x=>[String(x.id),x]));
-  const filmIds=index.films.map(f=>f.id),sagaIds=[...new Set(index.films.map(f=>f.c).filter(v=>v!==null&&v!==undefined&&String(v)!=='').map(String))].sort();
-  const missingSagas=sagaIds.filter(id=>!sagaMap.has(id));for(const id of filmIds)if(!filmMap.has(id))throw new Error('Fiche locale absente : '+id);
+  const index=await window.VideothequeDB.getIndex();
+  if(!index||!Array.isArray(index.films))throw new Error('Aucune base locale active. Importe une sauvegarde.');
+  const films=await window.VideothequeDB.getAllFilms(),filmMap=new Map(films.map(f=>[f.id,f]));
+  const filmIds=index.films.map(f=>f.id);
+  for(const id of filmIds)if(!filmMap.has(id))throw new Error('Fiche locale absente : '+id);
   const createdAt=new Date().toISOString(),encoder=new TextEncoder();
   const source=new ReadableStream({start(controller){
-   const write=record=>controller.enqueue(encoder.encode(JSON.stringify(record)+'\n'));
+   const write=record=>controller.enqueue(encoder.encode(JSON.stringify(record)+'\\n'));
    write({type:'header',format:'mavideotheque-backup',version:1,createdAt});write({type:'index',data:index});
-   for(let i=0;i<filmIds.length;i++){const id=filmIds[i];write({type:'film',id,data:filmMap.get(id)});if((i+1)%100===0||i===filmIds.length-1)setStatus(status,'Sauvegarde locale : '+(i+1)+' / '+filmIds.length+' films…')}
-   let sagaDone=0;for(const id of sagaIds){const saga=sagaMap.get(id);if(saga){write({type:'saga',id,data:saga});sagaDone++}}
-   write({type:'manifest',createdAt,indexGeneratedAt:index.generatedAt||null,filmCount:filmIds.length,sagaCount:sagaDone,expectedFilmCount:filmIds.length,expectedSagaIds:sagaIds,missingSagaIds:missingSagas});controller.close();
+   for(let i=0;i<filmIds.length;i++){
+    const id=filmIds[i],film=filmMap.get(id),csv=film.csv||{};
+    const data={id,key:film.key||'',csv:{title:csv.title||'',year:csv.year||null,directors:Array.isArray(csv.directors)?csv.directors:[],rating:csv.rating??null,watchedDate:csv.watchedDate||null},status:film.status||'ok'};
+    write({type:'film',id,data});
+    if((i+1)%100===0||i===filmIds.length-1)setStatus(status,'Sauvegarde légère : '+(i+1)+' / '+filmIds.length+' films…');
+   }
+   const sagaIds=[...new Set(index.films.map(f=>f.c).filter(v=>v!==null&&v!==undefined&&String(v)!=='').map(String))].sort();
+   write({type:'manifest',createdAt,indexGeneratedAt:index.generatedAt||null,filmCount:filmIds.length,sagaCount:0,expectedFilmCount:filmIds.length,expectedSagaIds:sagaIds,missingSagaIds:sagaIds});controller.close();
   }});
   const blob=await new Response(source.pipeThrough(new CompressionStream('gzip'))).blob();saveBlob(blob,'mavideotheque-sauvegarde-'+today()+'.jsonl.gz');
-  setStatus(status,'Sauvegarde créée : '+filmIds.length+' fiches de films et '+(sagaIds.length-missingSagas.length)+' caches de sagas. Taille : '+(blob.size/1024/1024).toFixed(1)+' Mo.'+(missingSagas.length?' '+missingSagas.length+' cache(s) de saga absent(s), signalés dans le fichier.':'')+' Dépose ce fichier sur Google Drive.','good');
+  setStatus(status,'Sauvegarde légère créée : '+filmIds.length+' films. Les notes et dates personnelles sont conservées ; les données TMDB seront récupérées à la demande. Taille : '+(blob.size/1024/1024).toFixed(2)+' Mo. Dépose ce fichier sur Google Drive.','good');
  }catch(error){setStatus(status,'Échec de la sauvegarde : '+(error.message||error),'bad')}finally{button.disabled=false}
 }
 

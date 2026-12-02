@@ -49,10 +49,10 @@
 </div>
 <div id="backupWorkflow" class="hide">
 <section>
-<h2>Sauvegarde complète de la vidéothèque</h2>
-<p>Crée un fichier compressé contenant l’index, toutes les fiches détaillées des films et les fichiers de sagas associés. Les notes, dates de visionnage et données TMDB complémentaires sont conservées.</p>
+<h2>Sauvegarde légère de la vidéothèque</h2>
+<p>Crée un fichier compressé contenant l’index, les identifiants des films et tes données personnelles (notes et dates de visionnage). Les fiches TMDB et les caches de sagas sont exclus et seront récupérés à la demande.</p>
 <p class="mute">Le fichier est généré dans ton navigateur, sans jeton ni service externe. Tu peux ensuite le déposer manuellement sur Google Drive. Il n’est pas chiffré. L’export vérifie chaque fiche et contrôle que l’index n’a pas changé pendant la sauvegarde.</p>
-<div class="row"><button id="createBackup" type="button">Créer la sauvegarde complète</button></div>
+<div class="row"><button id="createBackup" type="button">Créer la sauvegarde légère</button></div>
 <div id="backupCreateStatus" class="status" role="status">La sauvegarde n’a pas encore été créée.</div>
 </section>
 <section>
@@ -77,6 +77,6 @@
 </main>
 <script src="mavideotheque-db.js?v=20261115-kodi-ignore1"></script>
 <script src="./js/common.js?v=20261119-rationalisation1"></script>
-<script src="./js/tools.js?v=20261201-kodifilm-links1"></script>
+<script src="./js/tools.js?v=20261202-lightbackup1"></script>
 </body>
 </html>

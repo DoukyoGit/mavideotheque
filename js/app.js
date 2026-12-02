@@ -53,7 +53,7 @@ async function makeTmdbRecord(movie){
 async function getOrFetchTmdbDetail(id){
  const tmdbId=String(id).replace(/^t/,'');
  const local=await window.VideothequeDB.getFilm('t'+tmdbId);
- if(local)return local;
+ if(local&&local.tmdb)return local;
  const key=detailCacheKey(tmdbId),cached=await window.VideothequeDB.getSetting(key);
  if(cached&&cached.record)return cached.record;
  const path='/movie/'+encodeURIComponent(tmdbId),params={language:'fr-FR',append_to_response:'credits,alternative_titles,external_ids,keywords,release_dates,translations,videos,images,recommendations,similar,watch/providers,reviews',include_image_language:'fr,en,null',include_video_language:'fr,en,null'};
@@ -68,6 +68,7 @@ async function getOrFetchTmdbDetail(id){
   results.forEach((result,index)=>{if(result.status==='fulfilled')Object.assign(movie,result.value)});
  }
  const record=await makeTmdbRecord(movie);
+ if(local&&local.csv)record.csv={...record.csv,...local.csv,title:record.csv.title||local.csv.title,year:record.csv.year||local.csv.year,directors:record.csv.directors?.length?record.csv.directors:(local.csv.directors||[])};
  await window.VideothequeDB.setSetting(key,{savedAt:Date.now(),record});
  return record;
 }
