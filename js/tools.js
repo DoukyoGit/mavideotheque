@@ -206,7 +206,7 @@ async function createFullBackup(){
    const sagaIds=[...new Set(index.films.map(f=>f.c).filter(v=>v!==null&&v!==undefined&&String(v)!=='').map(String))].sort();
    write({type:'manifest',createdAt,indexGeneratedAt:index.generatedAt||null,filmCount:filmIds.length,sagaCount:0,expectedFilmCount:filmIds.length,expectedSagaIds:sagaIds,missingSagaIds:sagaIds});controller.close();
   }});
-  const blob=await new Response(source.pipeThrough(new CompressionStream('gzip'))).blob();saveBlob(blob,'mavideotheque-sauvegarde-'+today()+'.jsonl.gz');
+  const blob=await new Response(source.pipeThrough(new CompressionStream('gzip'))).blob();saveBlob(blob,'mavideotheque-sauvegarde-'+createdAt.slice(0,10)+'.jsonl.gz');
   setStatus(status,'Sauvegarde légère créée : '+filmIds.length+' films. Les notes et dates personnelles sont conservées ; les données TMDB seront récupérées à la demande. Taille : '+(blob.size/1024/1024).toFixed(2)+' Mo. Dépose ce fichier sur Google Drive.','good');
  }catch(error){setStatus(status,'Échec de la sauvegarde : '+(error.message||error),'bad')}finally{button.disabled=false}
 }
