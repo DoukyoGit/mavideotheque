@@ -180,8 +180,6 @@ function setWorkflow(which){
   $('#'+id).classList.toggle('alt',!active);
   $('#'+id).setAttribute('aria-pressed',String(active));
  }
- const hints={token:'Gestion du jeton TMDB. Il est conservé dans IndexedDB sur cet appareil et n’est pas inclus dans les sauvegardes de la vidéothèque.',export:'Parcours export sélectionné. Aucun identifiant ni connexion à Letterboxd n’est nécessaire.',backup:'Sauvegarde légère sélectionnée. Les identifiants et données personnelles sont conservés ; les données TMDB sont récupérées à la demande.',kodi:'Comparaison Kodi sélectionnée. Connexion locale en lecture seule ; aucun jeton requis.',duplicates:'Détection des fiches qui partagent le même identifiant TMDB. Les suppressions sont déclenchées individuellement après ton choix.'};
- $('#workflowHint').textContent=hints[which]||'Sélectionne un parcours pour afficher uniquement les outils correspondants.';
  if(isExport)loadExportIndex();
 }
 async function createFullBackup(){
