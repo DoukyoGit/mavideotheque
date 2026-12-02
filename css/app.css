@@ -226,7 +226,7 @@ header .bar{width:100%;margin:0}
 
 /* Fiche : méta en texte, genres légers, sources discrètes, affiche compacte */
 .dinfo{display:flex;flex-direction:column}
-.dinfo>*{order:70}.dinfo h1{order:10}.dinfo .orig{order:20}.dinfo .tag{order:30}.dinfo .meta-line{order:40}.dinfo .chips{order:50}.dinfo .film-source-links{order:60}
+.dinfo>*{order:70}.dinfo h1{order:10}.dinfo .orig{order:20}.dinfo .tag{order:30}.dinfo .meta-line{order:40}.dinfo .chips{order:50}.dinfo .film-action-row{order:60}.dinfo .film-action-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:8px 0 0}.dinfo .film-action-row .film-source-links{margin:0}.dinfo .film-action-row .wishlist-toggle{flex:0 0 38px;margin:0}
 .meta-line{margin:4px 0 6px;color:var(--mute);font-size:.95rem;letter-spacing:.01em}
 .film-source-links{gap:8px;margin:8px 0 0}
 .hero-in>.scorebox{flex:0 0 100%}
