@@ -142,7 +142,11 @@ async function scanDuplicates(){
   for(const group of duplicateGroups)for(const film of group.items)claimed.add(film.id);
   const byTitle=new Map();
   for(const f of enriched){if(claimed.has(f.id))continue;const key=duplicateTitleKey(f);if(!key)continue;if(!byTitle.has(key))byTitle.set(key,[]);byTitle.get(key).push(f)}
-  for(const items of byTitle.values())if(items.length>1)duplicateGroups.push({tmdbId:null,reason:'Même titre et même année · doublon potentiel',items:items.slice().sort((a,b)=>(a.w||'').localeCompare(b.w||'')||a.id.localeCompare(b.id)),keepId:null});
+  for(const items of byTitle.values())if(items.length>1){
+   const knownTmdbIds=new Set(items.map(f=>f._tmdbId==null?'':String(f._tmdbId)).filter(Boolean));
+   if(knownTmdbIds.size>1)continue;
+   duplicateGroups.push({tmdbId:null,reason:'Même titre et même année · doublon potentiel',items:items.slice().sort((a,b)=>(a.w||'').localeCompare(b.w||'')||a.id.localeCompare(b.id)),keepId:null});
+  }
   duplicateGroups.sort((a,b)=>(a.items[0].t||'').localeCompare(b.items[0].t||'','fr'));
   renderDuplicateGroups();
   setStatus($('#duplicatesStatus'),duplicateGroups.length?duplicateGroups.length+' groupe(s) de doublons ou doublons potentiels détecté(s). Vérifie les dates et les notes avant de choisir la fiche à conserver.':'Aucun doublon détecté : aucun identifiant TMDB ni couple titre/année n’apparaît plusieurs fois.','good');
