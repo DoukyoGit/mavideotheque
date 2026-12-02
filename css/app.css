@@ -367,5 +367,10 @@ header .bar{width:100%;margin:0}
 #detail .wishlist-heading h1{font:600 clamp(1.6rem,4vw,2.2rem)/1.1 Georgia,"Times New Roman",serif;margin:6px 0 4px}
 #detail .wishlist-heading .meta-line{margin:4px 0;color:var(--mute)}
 #detail .wishlist-empty{padding:18px 0}
-#detail .wishlist-toggle{display:inline-flex;align-items:center;margin:8px 0 10px;min-height:38px}
-@media(max-width:520px){#detail .wishlist-toggle{font-size:.84rem;padding:8px 11px}}
+#detail .wishlist-toggle{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin:0 0 0 10px;padding:5px;border:0;background:transparent;color:var(--mute);cursor:pointer;border-radius:50%;width:38px;height:38px;transition:color .16s ease,transform .16s ease}
+#detail .wishlist-toggle:hover{color:#e84b63;transform:scale(1.08)}
+#detail .wishlist-toggle.is-active{color:#e84b63}
+#detail .wishlist-toggle svg{display:block;width:25px;height:25px;fill:transparent;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#detail .wishlist-toggle.is-active svg{fill:currentColor}
+#detail .wishlist-toggle:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#detail .wishlist-toggle:disabled{opacity:.55;cursor:wait;transform:none}
