@@ -323,11 +323,11 @@ header .bar{width:100%;margin:0}
 @media(max-width:520px){#discover{padding:0 12px 50px}#discoverGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 11px}.discover-filters{grid-template-columns:1fr 1fr;gap:10px}.discover-field.wide{grid-column:1/-1}.discover-field select[multiple]{min-height:130px}.discover-actions .btn{flex:1}}
 
 
-#kodiPage{max-width:1100px;margin:0 auto;padding:0 14px 50px}
-#kodiPage h1{font:600 clamp(1.6rem,4vw,2.2rem)/1.1 Georgia,serif;margin:6px 0 4px}
-.kodi-page-summary{margin:6px 0 18px}
-.kodi-page-controls{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;margin:14px 0 4px}.kodi-page-controls .kodi-filter-toggle{white-space:nowrap;margin:0}.kodi-page-controls select{flex:1;min-width:0;min-height:42px}.kodi-page-controls .sort-direction{flex:0 0 46px;min-width:46px;min-height:44px;padding:4px;font-size:1.3rem;font-weight:500}
-.kodi-page-controls input,.kodi-page-controls select{width:100%;min-height:42px}
+#kodiPage{max-width:1400px;margin:0 auto;padding:0 14px 50px}
+#kodiPage h1{font:600 clamp(1.6rem,4vw,2.2rem)/1.1 Georgia,serif;margin:6px 0 10px}
+.kodi-page-search{display:block;width:100%;min-height:44px;margin:0 0 8px;padding:11px 15px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:inherit}
+.kodi-page-summary{margin:8px 0 14px}
+.kodi-page-controls{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;margin:0 0 4px}.kodi-page-controls .kodi-filter-toggle{white-space:nowrap;display:inline-flex;align-items:center;gap:7px;margin:0}.kodi-page-controls select{flex:1;min-width:0;min-height:42px}.kodi-page-controls .sort-direction{flex:0 0 46px;min-width:46px;min-height:44px;padding:4px;font-size:1.8rem;font-weight:800;line-height:1}
 .kodi-page-count{margin:8px 0 12px}
 #kodiGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 14px}
 @media(max-width:520px){.kodi-page-controls select{font-size:.88rem;padding:8px 7px}#kodiGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 11px}}
@@ -359,7 +359,7 @@ header .bar{width:100%;margin:0}
 
 /* Filtres repliables de la liste Kodi */
 .kodi-hide-watched-filter{display:flex;align-items:center;gap:9px;margin:0;color:var(--ink);font-size:.9rem;cursor:pointer}.kodi-hide-watched-filter input{width:18px;height:18px;flex:none;accent-color:var(--acc)}
-.kodi-page-filters{max-width:1400px;margin:10px auto 0;padding:0 0 14px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}.kodi-filter-search{display:contents}.kodi-filter-search input,.kodi-filter-search select{width:100%;min-width:0;min-height:42px}.kodi-page-filters>label:not(.kodi-prime-filter):not(.kodi-hide-watched-filter){display:flex;flex-direction:column;gap:3px;min-width:0;font-size:.8rem;color:var(--mute)}.kodi-filter-fields{display:contents}.kodi-filter-fields>label{display:flex;flex-direction:column;gap:3px;min-width:0;color:var(--mute);font-size:.8rem}.kodi-filter-fields input,.kodi-filter-fields select{width:100%;min-width:0;min-height:42px}.kodi-filter-fields .two{display:flex;gap:6px}.kodi-filter-fields .two input{width:100%;min-width:0}.kodi-prime-filter{display:flex;align-items:center;gap:9px;margin:0;color:var(--ink);font-size:.9rem;cursor:pointer}.kodi-prime-filter input{width:18px;height:18px;flex:none;accent-color:var(--acc)}.kodi-prime-status{grid-column:1/-1;min-height:1.2em;margin:0;font-size:.8rem}.kodi-page-filters>#kodiResetFilters{justify-self:start}.kodi-prime-attribution{margin:24px 0 0;text-align:center;font-size:.78rem;color:var(--mute)}.kodi-prime-attribution a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.kodi-page-filters{max-width:1400px;margin:10px auto 0;padding:0 0 14px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}.kodi-page-filters>label:not(.kodi-prime-filter):not(.kodi-hide-watched-filter){display:flex;flex-direction:column;gap:3px;min-width:0;font-size:.8rem;color:var(--mute)}.kodi-filter-fields{display:contents}.kodi-filter-fields>label{display:flex;flex-direction:column;gap:3px;min-width:0;color:var(--mute);font-size:.8rem}.kodi-filter-fields input,.kodi-filter-fields select{width:100%;min-width:0;min-height:42px}.kodi-filter-fields .two{display:flex;gap:6px}.kodi-filter-fields .two input{width:100%;min-width:0}.kodi-prime-filter{display:flex;align-items:center;gap:9px;margin:0;color:var(--ink);font-size:.9rem;cursor:pointer}.kodi-prime-filter input{width:18px;height:18px;flex:none;accent-color:var(--acc)}.kodi-prime-status{grid-column:1/-1;min-height:1.2em;margin:0;font-size:.8rem}.kodi-page-filters>#kodiResetFilters{justify-self:start}.kodi-prime-attribution{margin:24px 0 0;text-align:center;font-size:.78rem;color:var(--mute)}.kodi-prime-attribution a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 
 /* Liste d’envies : présentation cohérente avec les pages de saga */
