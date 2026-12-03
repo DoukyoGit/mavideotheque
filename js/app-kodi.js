@@ -6,81 +6,49 @@ async function loadKodiSnapshot(){
   kodiSnapshotSyncedAt=snapshot?.syncedAt||null;
  }catch(error){kodiMoviesSnapshot=[];kodiTmdbIds=new Set();kodiSnapshotSyncedAt=null}
 }
-let kodiPageQuery='',kodiPageSort='title',kodiPageDirection=1,kodiPageSaga='';
+let kodiPageQuery='',kodiPageSort='title',kodiPageDirection=1;
 let kodiHideWatched=false,kodiPrimeFilter=false,kodiPrimeLoading=false,kodiPrimeProgress={done:0,total:0,errors:0},kodiPrimeRun=0;
 let kodiPageFilters={rmin:'',rmax:'',mmin:'',mmax:'',dfrom:'',dto:'',genre:''};
 const kodiPrimeAvailability=new Map(),KODI_PRIME_CACHE_TTL=7*24*60*60*1000;
-const kodiPosterCache=new Map(),kodiPosterPending=new Set(),kodiSagaByMovie=new Map(),kodiRuntimeByMovie=new Map(),kodiMetaPending=new Map();
+const kodiPosterCache=new Map(),kodiPosterPending=new Set(),kodiRuntimeByMovie=new Map(),kodiMetaPending=new Map();
 let kodiPosterObserver,kodiSagaLoadStarted=false;
-function renderKodiSagaOptions(){
- const select=$('#kodiPageSaga');
- if(!select)return;
- const selected=kodiPageSaga;
- const sagas=new Map(),counts=new Map();
- kodiMoviesSnapshot.forEach(movie=>{
-  const meta=kodiSagaByMovie.get(String(movie.tmdbId||''));
-  if(!meta?.id||!meta?.name)return;
-  const id=String(meta.id);
-  counts.set(id,(counts.get(id)||0)+1);
-  sagas.set(id,meta.name);
- });
- // Ne proposer que les collections représentées par au moins deux films Kodi.
- const eligible=[...sagas].filter(([id])=>(counts.get(id)||0)>=2);
- select.innerHTML='<option value="">Toutes les sagas</option>'+eligible.sort((a,b)=>a[1].localeCompare(b[1],'fr',{sensitivity:'base'})).map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');
- select.value=selected;
-}
 let kodiSagaLoadErrors=0;
 async function loadKodiMovieMeta(movie){
  const id=String(movie.tmdbId||'');
- if(!/^\d+$/.test(id)||kodiSagaByMovie.has(id)||kodiMetaPending.has(id))return kodiMetaPending.get(id);
+ if(!/^\\d+$/.test(id)||kodiRuntimeByMovie.has(id)||kodiMetaPending.has(id))return kodiMetaPending.get(id);
  const task=(async()=>{
   try{
-   let tmdb=null;
    const local=ALL.find(f=>String(f.id).replace(/^t/,'')===id);
-   if(local){
-    const record=await getFilmRecord(local.id);
-    tmdb=record.tmdb||null;
-   }
+   let runtime=null;
+   if(local){const record=await getFilmRecord(local.id);runtime=Number(record.tmdb?.runtime)>0?Number(record.tmdb.runtime):null}
    const cached=await window.VideothequeDB.getSetting('kodiMeta:'+id);
-   let collection=tmdb?.collection||cached?.collection||null;
-   let runtime=Number(tmdb?.runtime)>0?Number(tmdb.runtime):Number(cached?.runtime)>0?Number(cached.runtime):null;
-   // La durée est nécessaire aux filtres Kodi, même sans fiche locale.
-   // Le détail TMDB complète aussi les anciennes entrées de cache.
-   if(!collection||runtime==null){
+   if(runtime==null&&Number(cached?.runtime)>0)runtime=Number(cached.runtime);
+   if(runtime==null){
     if(!quickTmdb)await quickTokenState();
     if(quickTmdb){
      const detail=await quickTmdbApi('/movie/'+encodeURIComponent(id),{language:'fr-FR'});
-     if(!collection)collection=detail.belongs_to_collection?{id:detail.belongs_to_collection.id,name:detail.belongs_to_collection.name}:null;
-     if(runtime==null&&Number(detail.runtime)>0)runtime=Number(detail.runtime);
-     await window.VideothequeDB.setSetting('kodiMeta:'+id,{collection,runtime});
+     if(Number(detail.runtime)>0)runtime=Number(detail.runtime);
+     await window.VideothequeDB.setSetting('kodiMeta:'+id,{runtime});
     }
    }
    if(runtime!=null)kodiRuntimeByMovie.set(id,runtime);
-   if(collection?.id&&collection?.name)kodiSagaByMovie.set(id,{id:String(collection.id),name:collection.name});
-   else kodiSagaByMovie.set(id,null);
   }catch(error){kodiSagaLoadErrors++}
  })();
  kodiMetaPending.set(id,task);
  try{await task}finally{kodiMetaPending.delete(id)}
 }
-async function loadAllKodiSagaMetadata(){
+
+async function loadAllKodiRuntimeMetadata(){
  if(kodiSagaLoadStarted)return;
  kodiSagaLoadStarted=true;
- const queue=kodiMoviesSnapshot.filter(m=>m.tmdbId&&/^\d+$/.test(String(m.tmdbId)));
+ const queue=kodiMoviesSnapshot.filter(m=>m.tmdbId&&/^\\d+$/.test(String(m.tmdbId)));
  let next=0;
  await Promise.all(Array.from({length:Math.min(4,queue.length)},async()=>{
   while(next<queue.length){const movie=queue[next++];await loadKodiMovieMeta(movie)}
  }));
- const select=$('#kodiPageSaga'),count=kodiSagaByMovie.size;
- if(select){
-  renderKodiSagaOptions();
-  select.disabled=false;
-  if(select.options.length===1)select.options[0].textContent='Aucune saga identifiée';
- }
  renderKodiMovies();
  const summary=$('#kodiPageCount');
- if(summary&&kodiSagaLoadErrors)summary.textContent+=' · '+kodiSagaLoadErrors+' fiche(s) TMDB non récupérée(s) — vérifie le jeton TMDB ou réessaie';
- else if(summary&&count===0&&queue.length)summary.textContent+=' · Aucune collection TMDB détectée parmi les films identifiés';
+ if(summary&&kodiSagaLoadErrors)summary.textContent+=' · '+kodiSagaLoadErrors+' durée(s) TMDB non récupérée(s) — vérifie le jeton TMDB ou réessaie';
 }
 
 async function loadKodiPoster(id){
@@ -159,17 +127,12 @@ function renderKodiMovies(){
  const rmin=kodiPageFilters.rmin===''?null:Number(kodiPageFilters.rmin),rmax=kodiPageFilters.rmax===''?null:Number(kodiPageFilters.rmax),mmin=kodiPageFilters.mmin===''?null:Number(kodiPageFilters.mmin),mmax=kodiPageFilters.mmax===''?null:Number(kodiPageFilters.mmax);
  const movies=kodiMoviesSnapshot.filter(m=>{
   if(query&&!norm([m.title,m.year,m.tmdbId].join(' ')).includes(query))return false;
-  if(kodiPageSaga&&String(kodiSagaByMovie.get(String(m.tmdbId||''))?.id||'')!==kodiPageSaga)return false;
   if(kodiPrimeFilter&&kodiPrimeAvailability.get(String(m.tmdbId||''))!==true)return false;
   const local=localFor(m);
   if(kodiHideWatched&&local?.w)return false;
-  if(rmin!=null&&(local?.r==null||Number(local.r)<rmin))return false;
-  if(rmax!=null&&(local?.r==null||Number(local.r)>rmax))return false;
   const runtime=local?.m??kodiRuntimeByMovie.get(String(m.tmdbId||''));
   if(mmin!=null&&(runtime==null||Number(runtime)<mmin))return false;
   if(mmax!=null&&(runtime==null||Number(runtime)>mmax))return false;
-  if(kodiPageFilters.dfrom&&(!local?.w||local.w<kodiPageFilters.dfrom))return false;
-  if(kodiPageFilters.dto&&(!local?.w||local.w>kodiPageFilters.dto))return false;
   if(kodiPageFilters.genre&&!(local?.g||[]).includes(kodiPageFilters.genre))return false;
   return true;
  });
@@ -210,22 +173,21 @@ function renderKodiPage(){
  const root=$('#kodiPage');
  const date=kodiSnapshotSyncedAt?new Date(kodiSnapshotSyncedAt).toLocaleString('fr-FR'):'';
  kodiPageQuery='';kodiPageSort='title';kodiPageDirection=1;
- root.innerHTML='<div class="topbar"><button class="btn alt" id="kodiPageBack" type="button">← Ma vidéothèque</button></div><h1>Films présents sur Kodi</h1><p class="mute kodi-page-summary">Dernière synchronisation : '+(date?esc(date):'aucune')+'</p><div class="kodi-page-controls"><button class="btn alt kodi-filter-toggle" id="kodiPageFilterToggle" type="button" aria-expanded="false">Filtres</button><select id="kodiPageSort" aria-label="Trier les films Kodi"><option value="title">Titre</option><option value="year">Année</option><option value="rating">Note personnelle</option><option value="watched">Date de visionnage</option><option value="playcount">Nombre de lectures Kodi</option><option value="lastplayed">Dernière lecture Kodi</option></select><button class="btn alt sort-direction" id="kodiPageDirection" type="button" aria-label="Inverser l’ordre du tri">↑</button></div><div id="kodiPageFilters" class="kodi-page-filters hide"><div class="kodi-filter-search"><input id="kodiPageSearch" type="search" placeholder="Rechercher un film…" aria-label="Rechercher dans les films Kodi"><select id="kodiPageSaga" aria-label="Filtrer par saga" disabled><option value="">Chargement des sagas…</option></select></div><div class="kodi-filter-fields"><label>Note personnelle<span class="two"><input id="kodiRmin" type="number" min="0" max="10" step="0.5" placeholder="min"><input id="kodiRmax" type="number" min="0" max="10" step="0.5" placeholder="max"></span></label><label>Durée (minutes)<span class="two"><input id="kodiMmin" type="number" min="0" placeholder="min"><input id="kodiMmax" type="number" min="0" placeholder="max"></span></label><label>Vu entre<span class="two"><input id="kodiDfrom" type="date"><input id="kodiDto" type="date"></span></label><label>Genre<select id="kodiGenre"><option value="">Tous</option></select></label></div><label class="kodi-hide-watched-filter"><input id="kodiHideWatched" type="checkbox"><span>Masquer les films déjà vus</span></label><label class="kodi-prime-filter"><input id="kodiPrimeFilter" type="checkbox"><span>Disponible dans l’abonnement Prime Video (France)</span></label><p class="mute kodi-prime-status" id="kodiPrimeStatus" role="status" aria-live="polite"></p><button class="btn alt" id="kodiResetFilters" type="button">Réinitialiser les filtres</button></div><p class="mute kodi-page-count" id="kodiPageCount" aria-live="polite"></p><div id="kodiGrid"></div><p class="mute kodi-prime-attribution">Données de disponibilité fournies par <a href="https://www.justwatch.com/fr" target="_blank" rel="noopener noreferrer">JustWatch</a> via TMDB.</p>';
+ root.innerHTML='<div class="topbar"><button class="btn alt" id="kodiPageBack" type="button">← Ma vidéothèque</button></div><h1>Films présents sur Kodi</h1><p class="mute kodi-page-summary">Dernière synchronisation : '+(date?esc(date):'aucune')+'</p><div class="kodi-page-controls"><button class="btn alt kodi-filter-toggle" id="kodiPageFilterToggle" type="button" aria-expanded="false">Filtres</button><select id="kodiPageSort" aria-label="Trier les films Kodi"><option value="title">Titre</option><option value="year">Année</option><option value="rating">Note personnelle</option><option value="watched">Date de visionnage</option><option value="playcount">Nombre de lectures Kodi</option><option value="lastplayed">Dernière lecture Kodi</option></select><button class="btn alt sort-direction" id="kodiPageDirection" type="button" aria-label="Inverser l’ordre du tri">↑</button></div><div id="kodiPageFilters" class="kodi-page-filters hide"><div class="kodi-filter-search"><input id="kodiPageSearch" type="search" placeholder="Rechercher un film…" aria-label="Rechercher dans les films Kodi"></div><div class="kodi-filter-fields"><label>Durée (minutes)<span class="two"><input id="kodiMmin" type="number" min="0" placeholder="min"><input id="kodiMmax" type="number" min="0" placeholder="max"></span></label><label>Genre<select id="kodiGenre"><option value="">Tous</option></select></label></div><label class="kodi-hide-watched-filter"><input id="kodiHideWatched" type="checkbox"><span>Masquer les films déjà vus</span></label><label class="kodi-prime-filter"><input id="kodiPrimeFilter" type="checkbox"><span>Disponible dans l’abonnement Prime Video (France)</span></label><p class="mute kodi-prime-status" id="kodiPrimeStatus" role="status" aria-live="polite"></p><button class="btn alt" id="kodiResetFilters" type="button">Réinitialiser les filtres</button></div><p class="mute kodi-page-count" id="kodiPageCount" aria-live="polite"></p><div id="kodiGrid"></div><p class="mute kodi-prime-attribution">Données de disponibilité fournies par <a href="https://www.justwatch.com/fr" target="_blank" rel="noopener noreferrer">JustWatch</a> via TMDB.</p>';
  $('#kodiPageBack').onclick=()=>{location.hash=''};
  $('#kodiPageSearch').addEventListener('input',e=>{kodiPageQuery=e.target.value;renderKodiMovies()});
- $('#kodiPageSaga').addEventListener('change',e=>{kodiPageSaga=e.target.value;renderKodiMovies()});
  $('#kodiPageFilterToggle').addEventListener('click',()=>{const hidden=$('#kodiPageFilters').classList.toggle('hide');$('#kodiPageFilterToggle').setAttribute('aria-expanded',String(!hidden))});
- const filterInputs={rmin:'#kodiRmin',rmax:'#kodiRmax',mmin:'#kodiMmin',mmax:'#kodiMmax',dfrom:'#kodiDfrom',dto:'#kodiDto',genre:'#kodiGenre'};
+ const filterInputs={mmin:'#kodiMmin',mmax:'#kodiMmax',genre:'#kodiGenre'};
  Object.entries(filterInputs).forEach(([key,selector])=>$(selector).addEventListener('input',e=>{kodiPageFilters[key]=e.target.value;renderKodiMovies()}));
- $('#kodiResetFilters').addEventListener('click',()=>{kodiPageQuery='';kodiPageSaga='';$('#kodiPageSearch').value='';$('#kodiPageSaga').value='';kodiHideWatched=false;$('#kodiHideWatched').checked=false;kodiPageFilters={rmin:'',rmax:'',mmin:'',mmax:'',dfrom:'',dto:'',genre:''};Object.values(filterInputs).forEach(selector=>$(selector).value='');renderKodiMovies()});
+ $('#kodiResetFilters').addEventListener('click',()=>{kodiPageQuery='';$('#kodiPageSearch').value='';kodiHideWatched=false;$('#kodiHideWatched').checked=false;kodiPageFilters={mmin:'',mmax:'',genre:''};Object.values(filterInputs).forEach(selector=>$(selector).value='');renderKodiMovies()});
  $('#kodiPageSort').addEventListener('change',e=>{kodiPageSort=e.target.value;renderKodiMovies()});
  $('#kodiHideWatched').addEventListener('change',e=>{kodiHideWatched=e.target.checked;renderKodiMovies()});
  $('#kodiPrimeFilter').addEventListener('change',e=>{kodiPrimeFilter=e.target.checked;if(kodiPrimeFilter){renderKodiMovies();loadKodiPrimeAvailability()}else{++kodiPrimeRun;kodiPrimeLoading=false;$('#kodiPrimeStatus').textContent='';renderKodiMovies()}});
  $('#kodiPageDirection').addEventListener('click',()=>{kodiPageDirection*=-1;$('#kodiPageDirection').textContent=kodiPageDirection===1?'↑':'↓';$('#kodiPageDirection').setAttribute('aria-label',kodiPageDirection===1?'Tri croissant':'Tri décroissant');renderKodiMovies()});
- kodiPageSaga='';kodiHideWatched=false;kodiPrimeFilter=false;kodiPrimeLoading=false;++kodiPrimeRun;kodiPageFilters={rmin:'',rmax:'',mmin:'',mmax:'',dfrom:'',dto:'',genre:''};
+ kodiHideWatched=false;kodiPrimeFilter=false;kodiPrimeLoading=false;++kodiPrimeRun;kodiPageFilters={mmin:'',mmax:'',genre:''};
  const kodiGenres=[...new Set(kodiMoviesSnapshot.flatMap(movie=>{const local=movie.tmdbId?ALL.find(f=>String(f.id).replace(/^t/,'')===String(movie.tmdbId)):null;return local?.g||[]}))].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base'}));
  $('#kodiGenre').innerHTML='<option value="">Tous</option>'+kodiGenres.map(genre=>'<option value="'+esc(genre)+'">'+esc(genre)+'</option>').join('');
- renderKodiSagaOptions();renderKodiMovies();loadAllKodiSagaMetadata();
+ renderKodiMovies();loadAllKodiRuntimeMetadata();
 }
 let restoringHistoryNavigation=false,routeSequence=0;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
