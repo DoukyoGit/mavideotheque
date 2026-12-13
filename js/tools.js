@@ -191,7 +191,6 @@ async function kodiTestDirectorySizes(){
 function kodiTestNormalizePath(value){let path=String(value||'').split(String.fromCharCode(92)).join('/');while(path.endsWith('/'))path=path.slice(0,-1);return path}
 function formatKodiTestBytes(bytes){const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
 
-function setKodiWorkflow(){setWorkflow('kodi')}
 let duplicateGroups=[];
 function duplicateTmdbId(id){const m=String(id||'').match(/^t(\\d+)/);return m?m[1]:null}
 function duplicateTitleKey(f){
@@ -405,8 +404,9 @@ $('#verifyBackup').onclick=verifyFullBackup;
 $('#importBackupToDb').onclick=importVerifiedBackup;
 refreshDatabaseStatus();
 $('#exportLetterboxdCsv').onclick=()=>downloadCsv();
-restoreTokens();),'')}
-function formatKodiTestBytes(bytes){const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
+restoreTokens();
+
+function setKodiWorkflow(bytes){const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
 
 function setKodiWorkflow(){setWorkflow('kodi')}
 let duplicateGroups=[];
