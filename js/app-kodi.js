@@ -209,14 +209,13 @@ function formatKodiFileSize(bytes){
  return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index===0?0:1}).format(value)+' '+units[index];
 }
 async function kodiPageSyncFetchFileSizes(movies){
- // Supprime une éventuelle ancienne valeur persistée : les tailles sont désormais relues à chaque synchronisation.
- if(typeof window.VideothequeDB.deleteSetting==='function')await window.VideothequeDB.deleteSetting('kodiFileSizes');
- const byDirectory=new Map(),fallbackQueue=[];
- let groupedCount=0,fallbackCount=0;
+ const byDirectory=new Map();
+ let updatedCount=0,missingCount=0;
  movies.forEach(movie=>{
-  const file=String(movie.file||'');if(!file)return;
+  movie.fileSize=null;
+  const file=String(movie.file||'');if(!file){missingCount++;return}
   const slash=Math.max(file.lastIndexOf('/'),file.lastIndexOf(String.fromCharCode(92)));
-  if(slash<0){fallbackQueue.push(movie);return}
+  if(slash<0){missingCount++;return}
   const directory=file.slice(0,slash+1);
   if(!byDirectory.has(directory))byDirectory.set(directory,[]);
   byDirectory.get(directory).push(movie);
@@ -224,7 +223,7 @@ async function kodiPageSyncFetchFileSizes(movies){
  const status=document.querySelector('#kodiSyncStatus');
  const normalizePath=value=>{let path=String(value||'').split(String.fromCharCode(92)).join('/');while(path.endsWith('/'))path=path.slice(0,-1);return path};
  const directories=[...byDirectory.entries()];
- if(status)status.textContent='Lecture de '+directories.length+' dossier(s) pour actualiser les tailles…';
+ if(status)status.textContent='Lecture des tailles dans '+directories.length+' dossier(s)…';
  for(let index=0;index<directories.length;index++){
   const [directory,group]=directories[index];
   if(status)status.textContent='Lecture du dossier '+(index+1)+' / '+directories.length+' ('+group.length+' film(s))…';
@@ -233,25 +232,13 @@ async function kodiPageSyncFetchFileSizes(movies){
    const entries=Array.isArray(result?.files)?result.files:[];
    const sizes=new Map(entries.filter(entry=>entry?.file).map(entry=>[normalizePath(entry.file),entry]));
    for(const movie of group){
-    const file=String(movie.file||''),entry=sizes.get(normalizePath(file)),size=Number(entry?.size);
-    if(entry&&Number.isFinite(size)&&size>0){movie.fileSize=size;groupedCount++}
-    else fallbackQueue.push(movie);
+    const entry=sizes.get(normalizePath(movie.file)),size=Number(entry?.size);
+    if(entry&&Number.isFinite(size)&&size>0){movie.fileSize=size;updatedCount++}
+    else missingCount++;
    }
-  }catch(error){fallbackQueue.push(...group)}
+  }catch(error){missingCount+=group.length}
  }
- let next=0;
- await Promise.all(Array.from({length:Math.min(5,fallbackQueue.length)},async()=>{
-  while(next<fallbackQueue.length){
-   const movie=fallbackQueue[next++],file=String(movie.file||'');
-   try{
-    const result=await kodiPageSyncRpc('Files.GetFileDetails',{file,media:'video',properties:['size']});
-    const size=Number(result?.filedetails?.size);
-    if(Number.isFinite(size)&&size>0){movie.fileSize=size;fallbackCount++}
-   }catch(error){/* Taille inconnue si Kodi ne peut pas accéder au fichier. */}
-   if(status)status.textContent=groupedCount+' taille(s) actualisée(s) par dossier · vérification individuelle '+fallbackCount+' / '+fallbackQueue.length+'…';
-  }
- }));
- if(status)status.textContent=groupedCount+' taille(s) actualisée(s) par dossier · '+fallbackCount+' récupérée(s) individuellement.';
+ if(status)status.textContent=updatedCount+' taille(s) actualisée(s) · '+missingCount+' fichier(s) sans taille (absent(s) du dossier Kodi ou erreur de lecture).';
 }
 async function kodiPageSyncFetchMovies(){
  const all=[];let start=0,total=Infinity;const pageSize=200;
