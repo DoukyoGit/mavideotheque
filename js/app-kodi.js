@@ -139,7 +139,12 @@ function renderKodiMovies(){
  movies.sort((a,b)=>{
   const la=localFor(a),lb=localFor(b);
   let result=0;
-  if(kodiPageSort==='year')result=(Number(a.year)||0)-(Number(b.year)||0);
+  if(kodiPageSort==='size'){
+   const av=Number.isFinite(Number(a.fileSize))&&Number(a.fileSize)>0?Number(a.fileSize):null,bv=Number.isFinite(Number(b.fileSize))&&Number(b.fileSize)>0?Number(b.fileSize):null;
+   if(av==null&&bv!=null)return 1;
+   if(bv==null&&av!=null)return -1;
+   result=av==null?0:av-bv;
+  }
   else if(kodiPageSort==='playcount')result=(Number(a.playcount)||0)-(Number(b.playcount)||0);
   else if(kodiPageSort==='lastplayed')result=compare(a.sortDate||a.lastplayed||'',b.sortDate||b.lastplayed||'');
   else if(kodiPageSort==='dateadded')result=compare(a.dateAdded||'',b.dateAdded||'');
