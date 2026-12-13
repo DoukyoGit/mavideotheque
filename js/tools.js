@@ -150,7 +150,7 @@ async function kodiTestDirectorySizes(){
   const byDirectory=new Map();
   for(const movie of movies){
    const file=String(movie.file||'');
-   const slash=Math.max(file.lastIndexOf('/'),file.lastIndexOf('\\\\'));
+   const slash=Math.max(file.lastIndexOf('/'),file.lastIndexOf(String.fromCharCode(92)));
    if(slash<0)continue;
    const directory=file.slice(0,slash+1);
    if(!byDirectory.has(directory))byDirectory.set(directory,[]);
@@ -167,10 +167,10 @@ async function kodiTestDirectorySizes(){
     const result=await kodiRpc('Files.GetDirectory',{directory,media:'video',properties:['size']});
     const entries=Array.isArray(result?.files)?result.files:[];
     listed+=entries.length;
-    const sizes=new Map(entries.map(entry=>[String(entry.file||'').replace(/\\\\/g,'/').replace(/\\/$/,''),entry]));
+    const sizes=new Map(entries.map(entry=>[kodiTestNormalizePath(entry.file),entry]));
     let dirMatched=0,dirSized=0;
     for(const file of files){
-     const key=file.replace(/\\\\/g,'/').replace(/\\/$/,'');
+     const key=kodiTestNormalizePath(file);
      const entry=sizes.get(key);
      if(!entry)continue;
      dirMatched++;matched++;
@@ -188,6 +188,223 @@ async function kodiTestDirectorySizes(){
  }catch(error){status.className='status bad';status.textContent='Test impossible : '+(error.message||error)}
  finally{kodiDisconnect();kodiBusy=false;$('#kodiTestDirectorySizes').disabled=false;$('#kodiTest').disabled=false;$('#kodiCompare').disabled=false}
 }
+function kodiTestNormalizePath(value){return String(value||'').split(String.fromCharCode(92)).join('/').replace(new RegExp('/+{const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
+
+function setKodiWorkflow(){setWorkflow('kodi')}
+let duplicateGroups=[];
+function duplicateTmdbId(id){const m=String(id||'').match(/^t(\\d+)/);return m?m[1]:null}
+function duplicateTitleKey(f){
+ const title=String(f.t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]+/g,' ').trim();
+ const year=String(f.y||'').trim();
+ return title&&year?title+'|'+year:null;
+}
+function renderDuplicateGroups(){
+ const root=$('#duplicatesResults');
+ if(!duplicateGroups.length){root.innerHTML='';return}
+ root.innerHTML=duplicateGroups.map((group,index)=>'<article class="comparison-item"><b>'+esc(group.items[0].t||'Film sans titre')+(group.items[0].y?' ('+esc(group.items[0].y)+')':'')+'</b><span class="mute">'+group.items.length+' fiches · '+esc(group.reason)+'</span>'+group.items.map(f=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span><a class="film-link" href="./#film/'+encodeURIComponent(f.id)+'" target="_blank" rel="noopener noreferrer"><b>'+esc(f.t||'Film sans titre')+(f.y?' ('+esc(f.y)+')':'')+'</b></a><span class="mute">'+esc(f.w?'Vu le '+f.w:'Aucune date de visionnage')+(f.r!=null?' · Note '+esc(f.r)+'/10':' · Sans note')+' · '+esc(f.id)+'</span></span>'+(group.keepId===f.id?'<span class="good">À conserver</span>':group.keepId?'<button type="button" class="alt" data-delete-duplicate="'+esc(f.id)+'" data-group="'+index+'">Supprimer cette fiche</button>':'<button type="button" class="alt" data-keep-duplicate="'+esc(f.id)+'" data-group="'+index+'">Conserver cette fiche</button>')+'</div>').join('')+'</article>').join('');
+}
+async function scanDuplicates(){
+ const button=$('#scanDuplicates');button.disabled=true;$('#duplicatesResults').innerHTML='';
+ setStatus($('#duplicatesStatus'),'Analyse des fiches locales et de leurs identifiants TMDB…');
+ try{
+  const index=await window.VideothequeDB.getIndex();if(!index||!Array.isArray(index.films))throw new Error('Aucune base locale active.');
+  const enriched=await Promise.all(index.films.map(async f=>{
+   try{const record=await window.VideothequeDB.getFilm(f.id);return {...f,_tmdbId:record?.tmdb?.tmdbId??duplicateTmdbId(f.id)}}catch{return {...f,_tmdbId:duplicateTmdbId(f.id)}}
+  }));
+  const groups=new Map(),claimed=new Set();
+  for(const f of enriched){const id=f._tmdbId==null?null:String(f._tmdbId);if(!id)continue;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(f)}
+  duplicateGroups=[...groups.entries()].filter(([,items])=>items.length>1).map(([tmdbId,items])=>({tmdbId,reason:'Même fiche TMDB : '+tmdbId,items:items.slice().sort((a,b)=>(a.w||'').localeCompare(b.w||'')||a.id.localeCompare(b.id)),keepId:null}));
+  for(const group of duplicateGroups)for(const film of group.items)claimed.add(film.id);
+  const byTitle=new Map();
+  for(const f of enriched){if(claimed.has(f.id))continue;const key=duplicateTitleKey(f);if(!key)continue;if(!byTitle.has(key))byTitle.set(key,[]);byTitle.get(key).push(f)}
+  for(const items of byTitle.values())if(items.length>1){
+   const knownTmdbIds=new Set(items.map(f=>f._tmdbId==null?'':String(f._tmdbId)).filter(Boolean));
+   if(knownTmdbIds.size>1)continue;
+   duplicateGroups.push({tmdbId:null,reason:'Même titre et même année · doublon potentiel',items:items.slice().sort((a,b)=>(a.w||'').localeCompare(b.w||'')||a.id.localeCompare(b.id)),keepId:null});
+  }
+  duplicateGroups.sort((a,b)=>(a.items[0].t||'').localeCompare(b.items[0].t||'','fr'));
+  renderDuplicateGroups();
+  setStatus($('#duplicatesStatus'),duplicateGroups.length?duplicateGroups.length+' groupe(s) de doublons ou doublons potentiels détecté(s). Vérifie les dates et les notes avant de choisir la fiche à conserver.':'Aucun doublon détecté : aucun identifiant TMDB ni couple titre/année n’apparaît plusieurs fois.','good');
+ }catch(e){setStatus($('#duplicatesStatus'),'Détection impossible : '+(e.message||e),'bad')}
+ finally{button.disabled=false}
+}
+$('#duplicatesResults').addEventListener('click',async e=>{
+ const keep=e.target.closest('[data-keep-duplicate]'),remove=e.target.closest('[data-delete-duplicate]');
+ if(keep){const group=duplicateGroups[Number(keep.dataset.group)];if(!group)return;group.keepId=keep.dataset.keepDuplicate;renderDuplicateGroups();return}
+ if(!remove)return;
+ const group=duplicateGroups[Number(remove.dataset.group)],id=remove.dataset.deleteDuplicate;
+ if(!group||!group.keepId||id===group.keepId)return;
+ const film=group.items.find(f=>f.id===id);if(!film)return;
+ if(!confirm('Supprimer définitivement « '+(film.t||film.id)+' » de cette vidéothèque locale ? La fiche conservée sera « '+(group.items.find(f=>f.id===group.keepId)?.t||group.keepId)+' ».'))return;
+ remove.disabled=true;
+ try{
+  await window.VideothequeDB.removeFilms([id]);
+  setStatus($('#duplicatesStatus'),'Fiche supprimée. Actualisation de la liste…','good');
+  await scanDuplicates();
+ }catch(error){remove.disabled=false;setStatus($('#duplicatesStatus'),'Suppression impossible : '+(error.message||error),'bad')}
+});
+$('#scanDuplicates').onclick=scanDuplicates;
+$('#workflowDuplicates').onclick=()=>setWorkflow('duplicates');$('#workflowKodi').onclick=setKodiWorkflow;$('#saveKodiIp').onclick=saveKodiIp;$('#clearKodiIp').onclick=clearKodiIp;$('#kodiTest').onclick=kodiTest;$('#kodiTestDirectorySizes').onclick=kodiTestDirectorySizes;$('#kodiCompare').onclick=kodiCompare;restoreKodiIp();window.addEventListener('pagehide',kodiDisconnect);
+
+let exportIndex=null;
+function setWorkflow(which){
+ const isToken=which==='token',isExport=which==='export',isBackup=which==='backup',isKodi=which==='kodi',isDuplicates=which==='duplicates';
+ $('#tokenWorkflow').classList.toggle('hide',!isToken);
+ $('#kodiWorkflow').classList.toggle('hide',!isKodi);
+ $('#duplicatesWorkflow').classList.toggle('hide',!isDuplicates);
+ $('#exportWorkflow').classList.toggle('hide',!isExport);
+ $('#backupWorkflow').classList.toggle('hide',!isBackup);
+
+ for(const [id,active] of [['workflowToken',isToken],['workflowExport',isExport],['workflowBackup',isBackup],['workflowKodi',isKodi],['workflowDuplicates',isDuplicates]]){
+  $('#'+id).classList.toggle('alt',!active);
+  $('#'+id).setAttribute('aria-pressed',String(active));
+ }
+ if(isExport)loadExportIndex();
+}
+async function createFullBackup(){
+ const button=$('#createBackup'),status=$('#backupCreateStatus');if(button.disabled)return;button.disabled=true;setStatus(status,'Lecture des données personnelles…');
+ try{
+  if(typeof CompressionStream==='undefined')throw new Error('La compression native n’est pas disponible dans ce navigateur.');
+  const index=await window.VideothequeDB.getIndex();
+  if(!index||!Array.isArray(index.films))throw new Error('Aucune base locale active. Importe une sauvegarde.');
+  const films=await window.VideothequeDB.getAllFilms(),filmMap=new Map(films.map(f=>[f.id,f]));
+  const filmIds=index.films.map(f=>f.id);
+  for(const id of filmIds)if(!filmMap.has(id))throw new Error('Fiche locale absente : '+id);
+  const createdAt=new Date().toISOString(),encoder=new TextEncoder();
+  const source=new ReadableStream({start(controller){
+   const write=record=>controller.enqueue(encoder.encode(JSON.stringify(record)+'\n'));
+   write({type:'header',format:'mavideotheque-backup',version:1,createdAt});write({type:'index',data:index});
+   for(let i=0;i<filmIds.length;i++){
+    const id=filmIds[i],film=filmMap.get(id),csv=film.csv||{};
+    const data={id,key:film.key||'',csv:{title:csv.title||'',year:csv.year||null,directors:Array.isArray(csv.directors)?csv.directors:[],rating:csv.rating??null,watchedDate:csv.watchedDate||null},status:film.status||'ok'};
+    write({type:'film',id,data});
+    if((i+1)%100===0||i===filmIds.length-1)setStatus(status,'Sauvegarde légère : '+(i+1)+' / '+filmIds.length+' films…');
+   }
+   const sagaIds=[...new Set(index.films.map(f=>f.c).filter(v=>v!==null&&v!==undefined&&String(v)!=='').map(String))].sort();
+   write({type:'manifest',createdAt,indexGeneratedAt:index.generatedAt||null,filmCount:filmIds.length,sagaCount:0,expectedFilmCount:filmIds.length,expectedSagaIds:sagaIds,missingSagaIds:sagaIds});controller.close();
+  }});
+  const blob=await new Response(source.pipeThrough(new CompressionStream('gzip'))).blob();saveBlob(blob,'mavideotheque-sauvegarde-'+createdAt.slice(0,10)+'.jsonl.gz');
+  setStatus(status,'Sauvegarde légère créée : '+filmIds.length+' films. Les notes et dates personnelles sont conservées ; les données TMDB seront récupérées à la demande. Taille : '+(blob.size/1024/1024).toFixed(2)+' Mo. Dépose ce fichier sur Google Drive.','good');
+ }catch(error){setStatus(status,'Échec de la sauvegarde : '+(error.message||error),'bad')}finally{button.disabled=false}
+}
+
+let verifiedBackupFile=null;
+async function verifyFullBackup(){
+ const file=$('#backupFile').files[0],button=$('#verifyBackup'),status=$('#backupVerifyStatus');
+ if(!file)return;
+ button.disabled=true;setStatus(status,'Vérification du fichier compressé…');
+ try{
+  if(typeof DecompressionStream==='undefined')throw new Error('La décompression native n’est pas disponible dans ce navigateur. Mets-le à jour puis réessaie.');
+  const reader=file.stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();
+  let pending='',header=null,index=null,manifest=null,filmIds=new Set(),sagaIds=new Set(),lineCount=0;
+  const consume=line=>{
+   if(!line.trim())return;
+   let record;try{record=JSON.parse(line)}catch{throw new Error('Ligne JSON invalide : '+(lineCount+1))}
+   lineCount++;
+   if(lineCount===1){
+    if(record.type!=='header'||record.format!=='mavideotheque-backup'||record.version!==1)throw new Error('Format de sauvegarde inconnu ou version non prise en charge.');
+    header=record;return;
+   }
+   if(record.type==='index'){
+    if(index||!record.data||!Array.isArray(record.data.films))throw new Error('Index absent, invalide ou présent plusieurs fois.');
+    index=record.data;return;
+   }
+   if(record.type==='film'){
+    if(!index||!record.data||record.data.id!==record.id)throw new Error('Fiche de film inattendue ou identifiant incohérent : '+(record.id||'?'));
+    if(filmIds.has(record.id))throw new Error('Fiche de film en double : '+record.id);
+    filmIds.add(record.id);return;
+   }
+   if(record.type==='saga'){
+    if(!record.data||String(record.data.id)!==String(Number(record.id))||!Array.isArray(record.data.parts))throw new Error('Cache de saga invalide : '+(record.id||'?'));
+    if(sagaIds.has(String(record.id)))throw new Error('Cache de saga en double : '+record.id);
+    sagaIds.add(String(record.id));return;
+   }
+   if(record.type==='manifest'){if(manifest)throw new Error('Manifeste présent plusieurs fois.');manifest=record;return}
+   throw new Error('Type d’entrée inconnu dans la sauvegarde.');
+  };
+  while(true){
+   const {value,done}=await reader.read();if(done)break;
+   pending+=value;let at;
+   while((at=pending.indexOf('\n'))!==-1){const line=pending.slice(0,at);pending=pending.slice(at+1);consume(line)}
+  }
+  if(pending)consume(pending);
+  if(!header||!index||!manifest)throw new Error('Sauvegarde incomplète : en-tête, index ou manifeste manquant.');
+  const expectedFilms=index.films.map(f=>f.id);
+  if(new Set(expectedFilms).size!==expectedFilms.length)throw new Error('L’index de la sauvegarde contient des doublons.');
+  if(filmIds.size!==expectedFilms.length||expectedFilms.some(id=>!filmIds.has(id)))throw new Error('Nombre de fiches incohérent : '+filmIds.size+' fiche(s) pour '+expectedFilms.length+' films dans l’index.');
+  const expectedSagas=[...new Set(index.films.map(f=>f.c).filter(v=>v!==null&&v!==undefined&&String(v)!=='').map(String))];
+  const missing=(manifest.missingSagaIds||[]).map(String);
+  if(manifest.filmCount!==filmIds.size||manifest.sagaCount!==sagaIds.size||manifest.expectedFilmCount!==expectedFilms.length)throw new Error('Les nombres du manifeste ne correspondent pas au contenu.');
+  if(expectedSagas.some(id=>!sagaIds.has(id)&&!missing.includes(id))||[...sagaIds].some(id=>!expectedSagas.includes(id))||missing.some(id=>!expectedSagas.includes(id)||sagaIds.has(id)))throw new Error('La liste des caches de sagas est incohérente.');
+  if(!Array.isArray(manifest.expectedSagaIds)||manifest.expectedSagaIds.length!==expectedSagas.length||manifest.expectedSagaIds.some(id=>!expectedSagas.includes(String(id))))throw new Error('Le manifeste ne correspond pas aux sagas de l’index.');
+  setStatus(status,'Sauvegarde valide : '+filmIds.size+' fiches de films, '+sagaIds.size+' caches de sagas.'+(missing.length?' '+missing.length+' cache(s) de saga étaient absents du site au moment de l’export.':'')+' Index daté du '+(manifest.indexGeneratedAt||'date inconnue')+'. Aucune donnée de la vidéothèque n’a été modifiée.','good');
+  verifiedBackupFile=file;$('#importBackupToDb').disabled=false;
+ }catch(error){verifiedBackupFile=null;$('#importBackupToDb').disabled=true;setStatus(status,'Sauvegarde invalide ou illisible : '+(error.message||error),'bad')}
+ finally{button.disabled=!$('#backupFile').files.length}
+}
+function csvCell(value){const s=String(value??'');return '"'+s.replace(/"/g,'""')+'"'}
+function csvText(rows){return '\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n'}
+function exportableFilms(){
+ if(!exportIndex||!Array.isArray(exportIndex.films))throw new Error('Index de vidéothèque indisponible.');
+ return exportIndex.films.filter(f=>/^t(\d+)/.test(f.id||'')&&/^\d{4}-\d{2}-\d{2}$/.test(f.w||''))
+  .sort((a,b)=>b.w.localeCompare(a.w)||(a.t||'').localeCompare(b.t||''));
+}
+async function loadExportIndex(){
+ const status=$('#exportAvailable');status.textContent='Lecture de la base locale…';$('#exportLetterboxdCsv').disabled=true;
+ try{exportIndex=await window.VideothequeDB.getIndex();if(!exportIndex)throw new Error('Aucune base locale active. Importe une sauvegarde complète.');const films=exportableFilms();status.textContent=films.length+' films avec une date de visionnage peuvent être exportés. '+(exportIndex.films.length-films.length)+' film(s) sans date sont ignorés.';$('#exportLetterboxdCsv').disabled=false}
+ catch(e){status.textContent=e.message;status.className='mute bad'}
+}
+function selectedExportFilms(){
+ const n=Number($('#exportLimit').value);
+ if(!Number.isInteger(n)||n<1)throw new Error('Indique un nombre de films supérieur à zéro.');
+ const all=exportableFilms();
+ return all.slice(0,Math.min(n,all.length));
+}
+function downloadCsv(){
+ try{
+  const films=selectedExportFilms();
+  if(!films.length)throw new Error('Aucun film à exporter.');
+  const rows=[['tmdbID','Title','Year','Rating10','WatchedDate'],...films.map(f=>{
+   const tmdbId=(f.id.match(/^t(\\d+)/)||[])[1],rating=Number(f.r);
+   return [tmdbId,f.t,f.y||'',Number.isInteger(rating)&&rating>=1&&rating<=10?rating:'',f.w];
+  })];
+  const name='mavideotheque-letterboxd-'+films.length+'-films.csv';
+  saveBlob(new Blob([csvText(rows)],{type:'text/csv;charset=utf-8'}),name);
+  const box=$('#externalExportStatus');box.classList.remove('hide');box.className='status good';
+  box.textContent=films.length+' film(s) exporté(s), du '+films[0].w+' au '+films[films.length-1].w+'.'+(films.length<Number($('#exportLimit').value)?' La collection contient moins de films exportables que le nombre demandé.':'');
+ }catch(e){const box=$('#externalExportStatus');box.classList.remove('hide');box.className='status bad';box.textContent=e.message}
+}
+$('#workflowToken').onclick=()=>setWorkflow('token');$('#saveToken').onclick=saveToken;$('#clearToken').onclick=clearToken;
+$('#workflowExport').onclick=()=>setWorkflow('export');
+$('#workflowBackup').onclick=()=>setWorkflow('backup');
+$('#createBackup').onclick=createFullBackup;
+$('#backupFile').addEventListener('change',()=>{verifiedBackupFile=null;$('#verifyBackup').disabled=!$('#backupFile').files.length;$('#importBackupToDb').disabled=true;$('#backupVerifyStatus').textContent=$('#backupFile').files.length?$('#backupFile').files[0].name+' — prêt à vérifier.':'Aucun fichier sélectionné.';$('#backupVerifyStatus').className='status'});
+async function refreshDatabaseStatus(){
+ const el=$('#databaseStatus');
+ try{
+  const state=await window.VideothequeDB.getStatus();
+  if(!state.available){setStatus(el,'Aucune base locale importée. Importe une sauvegarde complète pour initialiser la base locale.');return}
+  setStatus(el,'Base locale active : '+state.filmCount+' films et '+state.sagaCount+' sagas. Importée le '+new Date(state.importedAt).toLocaleString('fr-FR')+'.'+(state.missingSagaIds.length?' '+state.missingSagaIds.length+' cache(s) de saga étaient absents de la sauvegarde.':'')+' La version précédente reste conservée.','good');
+ }catch(error){setStatus(el,'IndexedDB indisponible : '+(error.message||error),'bad')}
+}
+async function importVerifiedBackup(){
+ const file=$('#backupFile').files[0],button=$('#importBackupToDb'),status=$('#databaseImportStatus');
+ if(!file||file!==verifiedBackupFile){setStatus(status,'Sélectionne et vérifie à nouveau le fichier avant de l’importer.','warn');button.disabled=true;return}
+ if(!confirm('Importer cette sauvegarde dans la base locale ? La version actuellement active restera conservée si l’import échoue. En cas de succès, la nouvelle version sera utilisée par la vidéothèque.'))return;
+ button.disabled=true;setStatus(status,'Préparation de l’import…');
+ try{
+  const result=await window.VideothequeDB.importBackup(file,message=>setStatus(status,message));
+  await refreshDatabaseStatus();
+  setStatus(status,'Import terminé : '+result.filmCount+' films et '+result.sagaCount+' sagas. La base locale est maintenant active. Recharge la page d’accueil pour lire les données importées.'+(result.missingSagaIds.length?' '+result.missingSagaIds.length+' cache(s) de saga étaient absents du site et de la sauvegarde.':''),'good');
+  verifiedBackupFile=null;
+ }catch(error){setStatus(status,'Import interrompu : '+(error.message||error)+'. La base locale précédemment active n’a pas été remplacée.','bad')}
+ finally{button.disabled=verifiedBackupFile!==file}
+}
+$('#verifyBackup').onclick=verifyFullBackup;
+$('#importBackupToDb').onclick=importVerifiedBackup;
+refreshDatabaseStatus();
+$('#exportLetterboxdCsv').onclick=()=>downloadCsv();
+restoreTokens();),'')}
 function formatKodiTestBytes(bytes){const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
 
 function setKodiWorkflow(){setWorkflow('kodi')}
