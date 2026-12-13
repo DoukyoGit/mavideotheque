@@ -18,8 +18,11 @@ async function fetchFrenchReleaseDate(tmdbId){
  if(!token)return null;
  const data=await window.VideothequeTMDB.request(token,'/movie/'+encodeURIComponent(String(tmdbId).replace(/^t/,''))+'/release_dates');
  const releases=(data.results||[]).find(country=>country.iso_3166_1==='FR')?.release_dates||[];
- const dates=releases.map(item=>(item.release_date||'').slice(0,10)).filter(date=>/^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
- return dates[0]||null;
+ const valid=releases.filter(item=>/^\d{4}-\d{2}-\d{2}/.test(item.release_date||''));
+ const theatrical=valid.filter(item=>Number(item.type)===3);
+ const candidates=(theatrical.length?theatrical:valid).map(item=>(item.release_date||'').slice(0,10)).sort();
+ return candidates[0]||null;
+
 }
 async function showWishlist(){
  const el=$('#detail');el.classList.remove('hide');el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><p class="mute">Chargement de la liste…</p>';
@@ -30,7 +33,7 @@ async function showWishlist(){
   if(token){
    let changed=false;
    items=await Promise.all(items.map(async item=>{
-    if(Object.prototype.hasOwnProperty.call(item,'releaseDateFR'))return item;
+    if(item.releaseDateFR)return item;
     try{item={...item,releaseDateFR:await fetchFrenchReleaseDate(item.id)};changed=true}catch(error){console.warn('Date de sortie française indisponible pour',item.id,error)}
     return item;
    }));
