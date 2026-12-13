@@ -137,71 +137,8 @@ async function kodiCompare(){
 }
 async function kodiTest(){if(kodiBusy)return;kodiBusy=true;$('#kodiTest').disabled=true;$('#kodiCompare').disabled=true;try{const address=kodiAddress();kodiSetStatus('kodiConnectionStatus','Connexion à '+address.host+':'+address.port+'…');await kodiConnect();const v=await kodiRpc('JSONRPC.Version'),label=v?.version?'API JSON-RPC '+v.version.major+'.'+v.version.minor+'.'+v.version.patch:'API JSON-RPC disponible';kodiSetStatus('kodiConnectionStatus','Connexion réussie à Kodi ('+label+').','good')}catch(e){let msg=e.message||'Erreur inconnue.';if(/Failed to fetch|NetworkError|WebSocket/i.test(msg))msg+=' Vérifie l’adresse, le port 9090, le contrôle depuis les autres systèmes et l’autorisation réseau local de Chrome.';kodiSetStatus('kodiConnectionStatus',msg,'bad')}finally{kodiBusy=false;$('#kodiTest').disabled=false;$('#kodiCompare').disabled=false}}
 
-async function kodiTestDirectorySizes(){
- if(kodiBusy)return;
- kodiBusy=true;$('#kodiTestDirectorySizes').disabled=true;$('#kodiTest').disabled=true;$('#kodiCompare').disabled=true;
- const status=$('#kodiDirectorySizesStatus');
- try{
-  status.className='status';status.textContent='Connexion à Kodi…';
-  await kodiEnsureConnected();
-  status.textContent='Lecture des chemins des films Kodi…';
-  const movies=await kodiFetchMovies();
-  const byDirectory=new Map();
-  for(const movie of movies){
-   const file=String(movie.file||'');
-   const slash=Math.max(file.lastIndexOf('/'),file.lastIndexOf(String.fromCharCode(92)));
-   if(slash<0)continue;
-   const directory=file.slice(0,slash+1);
-   if(!byDirectory.has(directory))byDirectory.set(directory,[]);
-   byDirectory.get(directory).push(file);
-  }
-  if(!byDirectory.size)throw new Error('Kodi n’a fourni aucun chemin de fichier exploitable.');
-  const directories=[...byDirectory.entries()];
-  let matched=0,listed=0,withSize=0,failed=0,bytes=0;
-  const details=[];
-  for(let i=0;i<directories.length;i++){
-   const [directory,files]=directories[i];
-   status.textContent='Lecture du dossier '+(i+1)+' / '+directories.length+' ('+files.length+' film(s))…';
-   try{
-    const result=await kodiRpc('Files.GetDirectory',{directory,media:'video',properties:['size']},90000);
-    const entries=Array.isArray(result?.files)?result.files:[];
-    listed+=entries.length;
-    const sizes=new Map(entries.map(entry=>[kodiTestNormalizePath(entry.file),entry]));
-    let dirMatched=0,dirSized=0;
-    for(const file of files){
-     const entry=sizes.get(kodiTestNormalizePath(file));
-     if(!entry)continue;
-     dirMatched++;matched++;
-     const size=Number(entry.size);
-     if(Number.isFinite(size)&&size>0){dirSized++;withSize++;bytes+=size}
-    }
-    details.push({directory,films:files.length,listed:entries.length,matched:dirMatched,sized:dirSized});
-   }catch(error){failed++;details.push({directory,films:files.length,error:error.message||String(error)})}
-  }
-  const lines=details.map(item=>item.error
-   ?'• '+item.directory+' : erreur — '+item.error
-   :'• '+item.directory+' : '+item.matched+' / '+item.films+' films associés, '+item.sized+' taille(s) valides ('+item.listed+' entrée(s) renvoyée(s))');
-  status.className='status '+(withSize===movies.length?'good':withSize?'warn':'bad');
-  status.textContent='Test terminé : '+movies.length+' films · '+directories.length+' dossier(s) interrogé(s) · '+listed+' entrée(s) renvoyée(s) · '+matched+' fichier(s) associés · '+withSize+' taille(s) valides · '+(bytes?formatKodiTestBytes(bytes):'0 octet')+'.'+(failed?' '+failed+' dossier(s) en erreur.':'')+' Aucune donnée ni aucun cache n’a été modifié.\n'+lines.join('\n');
- }catch(error){status.className='status bad';status.textContent='Test impossible : '+(error.message||error)}
- finally{kodiDisconnect();kodiBusy=false;$('#kodiTestDirectorySizes').disabled=false;$('#kodiTest').disabled=false;$('#kodiCompare').disabled=false}
-}
-function kodiTestNormalizePath(value){let path=String(value||'').split(String.fromCharCode(92)).join('/');while(path.endsWith('/'))path=path.slice(0,-1);return path}
-function formatKodiTestBytes(bytes){const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
-
 function setKodiWorkflow(){setWorkflow('kodi')}
-let duplicateGroups=[];
-function duplicateTmdbId(id){const m=String(id||'').match(/^t(\\d+)/);return m?m[1]:null}
-function duplicateTitleKey(f){
- const title=String(f.t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('fr').replace(/[^a-z0-9]+/g,' ').trim();
- const year=String(f.y||'').trim();
- return title&&year?title+'|'+year:null;
-}
-function renderDuplicateGroups(){
- const root=$('#duplicatesResults');
- if(!duplicateGroups.length){root.innerHTML='';return}
- root.innerHTML=duplicateGroups.map((group,index)=>'<article class="comparison-item"><b>'+esc(group.items[0].t||'Film sans titre')+(group.items[0].y?' ('+esc(group.items[0].y)+')':'')+'</b><span class="mute">'+group.items.length+' fiches · '+esc(group.reason)+'</span>'+group.items.map(f=>'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)"><span><a class="film-link" href="./#film/'+encodeURIComponent(f.id)+'" target="_blank" rel="noopener noreferrer"><b>'+esc(f.t||'Film sans titre')+(f.y?' ('+esc(f.y)+')':'')+'</b></a><span class="mute">'+esc(f.w?'Vu le '+f.w:'Aucune date de visionnage')+(f.r!=null?' · Note '+esc(f.r)+'/10':' · Sans note')+' · '+esc(f.id)+'</span></span>'+(group.keepId===f.id?'<span class="good">À conserver</span>':group.keepId?'<button type="button" class="alt" data-delete-duplicate="'+esc(f.id)+'" data-group="'+index+'">Supprimer cette fiche</button>':'<button type="button" class="alt" data-keep-duplicate="'+esc(f.id)+'" data-group="'+index+'">Conserver cette fiche</button>')+'</div>').join('')+'</article>').join('');
-}
+
 async function scanDuplicates(){
  const button=$('#scanDuplicates');button.disabled=true;$('#duplicatesResults').innerHTML='';
  setStatus($('#duplicatesStatus'),'Analyse des fiches locales et de leurs identifiants TMDB…');
@@ -243,7 +180,7 @@ $('#duplicatesResults').addEventListener('click',async e=>{
  }catch(error){remove.disabled=false;setStatus($('#duplicatesStatus'),'Suppression impossible : '+(error.message||error),'bad')}
 });
 $('#scanDuplicates').onclick=scanDuplicates;
-$('#workflowDuplicates').onclick=()=>setWorkflow('duplicates');$('#workflowKodi').onclick=setKodiWorkflow;$('#saveKodiIp').onclick=saveKodiIp;$('#clearKodiIp').onclick=clearKodiIp;$('#kodiTest').onclick=kodiTest;$('#kodiTestDirectorySizes').onclick=kodiTestDirectorySizes;$('#kodiCompare').onclick=kodiCompare;restoreKodiIp();window.addEventListener('pagehide',kodiDisconnect);
+$('#workflowDuplicates').onclick=()=>setWorkflow('duplicates');$('#workflowKodi').onclick=setKodiWorkflow;$('#saveKodiIp').onclick=saveKodiIp;$('#clearKodiIp').onclick=clearKodiIp;$('#kodiTest').onclick=kodiTest;$('#kodiCompare').onclick=kodiCompare;restoreKodiIp();window.addEventListener('pagehide',kodiDisconnect);
 
 let exportIndex=null;
 function setWorkflow(which){
