@@ -209,14 +209,12 @@ function formatKodiFileSize(bytes){
  return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index===0?0:1}).format(value)+' '+units[index];
 }
 async function kodiPageSyncFetchFileSizes(movies){
- const stored=await window.VideothequeDB.getSetting('kodiFileSizes');
- const cache=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{};
+ // Supprime une éventuelle ancienne valeur persistée : les tailles sont désormais relues à chaque synchronisation.
+ if(typeof window.VideothequeDB.deleteSetting==='function')await window.VideothequeDB.deleteSetting('kodiFileSizes');
  const byDirectory=new Map(),fallbackQueue=[];
- let cachedCount=0,groupedCount=0,fallbackCount=0,updated=false;
+ let groupedCount=0,fallbackCount=0;
  movies.forEach(movie=>{
   const file=String(movie.file||'');if(!file)return;
-  const cachedSize=Number(cache['file:'+file]);
-  if(Number.isFinite(cachedSize)&&cachedSize>0){movie.fileSize=cachedSize;cachedCount++;return}
   const slash=Math.max(file.lastIndexOf('/'),file.lastIndexOf(String.fromCharCode(92)));
   if(slash<0){fallbackQueue.push(movie);return}
   const directory=file.slice(0,slash+1);
@@ -226,17 +224,17 @@ async function kodiPageSyncFetchFileSizes(movies){
  const status=document.querySelector('#kodiSyncStatus');
  const normalizePath=value=>{let path=String(value||'').split(String.fromCharCode(92)).join('/');while(path.endsWith('/'))path=path.slice(0,-1);return path};
  const directories=[...byDirectory.entries()];
- if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · lecture de '+directories.length+' dossier(s)…';
+ if(status)status.textContent='Lecture de '+directories.length+' dossier(s) pour actualiser les tailles…';
  for(let index=0;index<directories.length;index++){
   const [directory,group]=directories[index];
-  if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · dossier '+(index+1)+' / '+directories.length+' ('+group.length+' film(s))…';
+  if(status)status.textContent='Lecture du dossier '+(index+1)+' / '+directories.length+' ('+group.length+' film(s))…';
   try{
    const result=await kodiPageSyncRpc('Files.GetDirectory',{directory,media:'video',properties:['size']},90000);
    const entries=Array.isArray(result?.files)?result.files:[];
    const sizes=new Map(entries.filter(entry=>entry?.file).map(entry=>[normalizePath(entry.file),entry]));
    for(const movie of group){
     const file=String(movie.file||''),entry=sizes.get(normalizePath(file)),size=Number(entry?.size);
-    if(entry&&Number.isFinite(size)&&size>0){movie.fileSize=size;cache['file:'+file]=size;updated=true;groupedCount++}
+    if(entry&&Number.isFinite(size)&&size>0){movie.fileSize=size;groupedCount++}
     else fallbackQueue.push(movie);
    }
   }catch(error){fallbackQueue.push(...group)}
@@ -248,13 +246,12 @@ async function kodiPageSyncFetchFileSizes(movies){
    try{
     const result=await kodiPageSyncRpc('Files.GetFileDetails',{file,media:'video',properties:['size']});
     const size=Number(result?.filedetails?.size);
-    if(Number.isFinite(size)&&size>0){movie.fileSize=size;cache['file:'+file]=size;updated=true;fallbackCount++}
+    if(Number.isFinite(size)&&size>0){movie.fileSize=size;fallbackCount++}
    }catch(error){/* Taille inconnue si Kodi ne peut pas accéder au fichier. */}
-   if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+groupedCount+' récupérée(s) par dossier · vérification individuelle '+(fallbackCount)+' / '+fallbackQueue.length+'…';
+   if(status)status.textContent=groupedCount+' taille(s) actualisée(s) par dossier · vérification individuelle '+fallbackCount+' / '+fallbackQueue.length+'…';
   }
  }));
- if(updated)await window.VideothequeDB.setSetting('kodiFileSizes',cache);
- if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+groupedCount+' récupérée(s) par dossier · '+fallbackCount+' récupérée(s) individuellement.';
+ if(status)status.textContent=groupedCount+' taille(s) actualisée(s) par dossier · '+fallbackCount+' récupérée(s) individuellement.';
 }
 async function kodiPageSyncFetchMovies(){
  const all=[];let start=0,total=Infinity;const pageSize=200;
