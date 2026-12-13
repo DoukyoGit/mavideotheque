@@ -43,7 +43,7 @@ function detailHTML(f,isWishlisted=false){
     const tmdb=avg>0?`<div class="score"><span class="score-pill" title="Note moyenne TMDB : ${fmtR(avg)} sur 10">${fmtR(avg)}<small>/10</small></span><div class="score-text"><span class="score-label">TMDB</span>${n>0?`<span class="score-sub">${fmtV(n)} vote${n>1?'s':''}</span>`:''}</div></div>`:'';
     const editor='';
 
-    const dialog=`<dialog class="personal-dialog" id="personalEditDialog" aria-labelledby="personalDialogTitle"><form id="personalEditForm" data-save-personal="${esc(f.id)}"><div class="personal-dialog-inner"><h2 class="personal-dialog-title" id="personalDialogTitle">${inLibrary?'Modifier mon avis':'Ajouter à ma vidéothèque'}</h2><div class="personal-dialog-fields"><label class="personal-field">Ma note / 10<select id="personalRating" aria-label="Ma note sur 10"><option value="">—</option>${Array.from({length:10},(_,i)=>i+1).map(v=>`<option value="${v}" ${Number(rate)===v?'selected':''}>${fmtR(v)}</option>`).join('')}</select></label><label class="personal-field">Vu le <input id="personalWatchedDate" type="date" value="${esc(watchedDate||'')}" aria-label="Date de visionnage"></label></div><p class="personal-dialog-error" id="personalDialogError" role="alert" aria-live="polite"></p><div class="personal-dialog-actions"><button class="btn alt" type="button" data-clear-personal>Effacer</button><button class="btn alt" type="button" data-close-personal>Annuler</button><button class="btn" type="submit">Valider</button></div></div></form></dialog>`;
+    const dialog=`<dialog class="personal-dialog" id="personalEditDialog" aria-labelledby="personalDialogTitle"><form id="personalEditForm" data-save-personal="${esc(f.id)}"><div class="personal-dialog-inner"><h2 class="personal-dialog-title" id="personalDialogTitle">${inLibrary?'Modifier mon avis':'Ajouter à ma vidéothèque'}</h2><div class="personal-dialog-fields"><div class="personal-field personal-rating-field"><span>Ma note / 10</span><div class="personal-stars" role="group" aria-label="Choisir une note sur 10">${Array.from({length:10},(_,i)=>i+1).map(v=>`<button class="personal-star${Number(rate)>=v?' is-active':''}" type="button" data-rating-star="${v}" aria-label="${v} sur 10" aria-pressed="${Number(rate)===v?'true':'false'}">★</button>`).join('')}</div><input id="personalRating" type="hidden" value="${rate!=null?esc(rate):''}"></div><label class="personal-field">Vu le <input id="personalWatchedDate" type="date" value="${esc(watchedDate||'')}" aria-label="Date de visionnage"></label></div><p class="personal-dialog-error" id="personalDialogError" role="alert" aria-live="polite"></p><div class="personal-dialog-actions"><button class="btn alt" type="button" data-clear-personal>Effacer</button><button class="btn alt" type="button" data-close-personal>Annuler</button><button class="btn" type="submit">Valider</button></div></div></form></dialog>`;
     return `<div class="scorebox" data-edit-personal tabindex="0" role="button" aria-label="${inLibrary?'Modifier':'Ajouter'} ma note et ma date de visionnage" title="Cliquer pour renseigner ma note et ma date de visionnage">${mine}${tmdb}</div>${dialog}`;
   })();
   return `
@@ -133,6 +133,18 @@ async function showSaga(id){
 $('#detail').addEventListener('click',async e=>{
  const wishlistButton=e.target.closest('[data-wishlist-toggle]');
  if(wishlistButton){const id=wishlistButton.dataset.wishlistToggle;wishlistButton.disabled=true;try{const result=await toggleWishlist(id);wishlistButton.classList.toggle('is-active',result.added);wishlistButton.setAttribute('aria-pressed',String(result.added));const label=result.added?'Retirer de ma liste d’envies':'Ajouter à ma liste d’envies';wishlistButton.setAttribute('aria-label',label);wishlistButton.title=label}catch(error){wishlistButton.setAttribute('aria-label','Erreur lors de la mise à jour de la liste');console.error('Liste d’envies',error)}finally{wishlistButton.disabled=false}return}
+ const star=e.target.closest('[data-rating-star]');
+ if(star){
+  const value=Number(star.dataset.ratingStar);
+  $('#personalRating').value=String(value);
+  $('#personalEditForm').querySelectorAll('[data-rating-star]').forEach(button=>{
+   const selected=Number(button.dataset.ratingStar);
+   button.classList.toggle('is-active',selected<=value);
+   button.setAttribute('aria-pressed',String(selected===value));
+  });
+  $('#personalDialogError').textContent='';
+  return;
+ }
  const edit=e.target.closest('.scorebox[data-edit-personal]');
  if(edit){const dialog=$('#personalEditDialog');if(dialog&&!dialog.open)dialog.showModal();return}
  const close=e.target.closest('[data-close-personal]');
@@ -156,6 +168,7 @@ $('#detail').addEventListener('click',async e=>{
      await showDetail(id);
     }else{
      $('#personalRating').value='';
+     $('#personalEditForm').querySelectorAll('[data-rating-star]').forEach(button=>{button.classList.remove('is-active');button.setAttribute('aria-pressed','false')});
      $('#personalWatchedDate').value='';
      $('#personalDialogError').textContent='';
      clear.disabled=false;clear.textContent='Effacer';
@@ -179,7 +192,7 @@ $('#detail').addEventListener('submit',async e=>{
  e.preventDefault();
  const id=form.dataset.savePersonal,button=form.querySelector('[type="submit"]');
  const ratingValue=$('#personalRating').value,dateValue=$('#personalWatchedDate').value;
- const rating=ratingValue===''?null:Number(ratingValue),watchedDate=dateValue||null;
+ const rating=ratingValue===''?null:Number(ratingValue),watchedDate=dateValue||new Date().toLocaleDateString('en-CA');
  if(rating!==null&&(!Number.isInteger(rating)||rating<1||rating>10)){$('#personalDialogError').textContent='La note doit être un nombre entier compris entre 1 et 10.';return}
  if(rating===null&&!watchedDate){$('#personalDialogError').textContent='Renseigne une note ou une date de visionnage pour ajouter ce film.';return}
  button.disabled=true;button.textContent='Enregistrement…';
@@ -205,7 +218,7 @@ $('#detail').addEventListener('click',e=>{
  const close=e.target.closest('[data-close-personal]');
  if(close){$('#personalEditDialog')?.close();return}
  const clear=e.target.closest('[data-clear-personal]');
- if(clear){$('#personalRating').value='';$('#personalWatchedDate').value='';$('#personalDialogError').textContent='';return}
+ if(clear){$('#personalRating').value='';$('#personalEditForm').querySelectorAll('[data-rating-star]').forEach(button=>{button.classList.remove('is-active');button.setAttribute('aria-pressed','false')});$('#personalWatchedDate').value='';$('#personalDialogError').textContent='';return}
  if(e.target.id==='back'){location.hash='';return}
 });
 $('#detail').addEventListener('keydown',e=>{

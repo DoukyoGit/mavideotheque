@@ -374,3 +374,11 @@ header .bar{width:100%;margin:0}
 #detail .wishlist-toggle.is-active svg{fill:currentColor}
 #detail .wishlist-toggle:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #detail .wishlist-toggle:disabled{opacity:.55;cursor:wait;transform:none}
+
+/* Saisie de la note personnelle par étoiles cliquables */
+.personal-rating-field>span{display:block;margin-bottom:6px}
+.personal-stars{display:flex;align-items:center;gap:2px;flex-wrap:nowrap}
+.personal-star{border:0;background:transparent;padding:2px;color:var(--line);font-size:clamp(1.35rem,4vw,1.8rem);line-height:1;cursor:pointer;transition:color .12s ease,transform .12s ease}
+.personal-star.is-active{color:#FFB12B}
+.personal-star:hover{transform:scale(1.12)}
+.personal-star:focus-visible{outline:2px solid var(--acc);outline-offset:1px;border-radius:4px}
