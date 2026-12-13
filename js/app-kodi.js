@@ -182,10 +182,10 @@ function kodiPageSyncDisconnect(){
  for(const [,pending] of kodiPageSyncPending)pending.reject(new Error('Connexion Kodi interrompue.'));
  kodiPageSyncPending.clear();
 }
-function kodiPageSyncRpc(method,params={}){
+function kodiPageSyncRpc(method,params={},timeoutMs=15000){
  return new Promise((resolve,reject)=>{
   if(!kodiPageSyncSocket||kodiPageSyncSocket.readyState!==WebSocket.OPEN){reject(new Error('Aucune connexion Kodi active.'));return}
-  const id=++kodiPageSyncRequestId,timer=setTimeout(()=>{kodiPageSyncPending.delete(id);reject(new Error('Kodi ne répond pas à '+method+'.'))},15000);
+  const id=++kodiPageSyncRequestId,timer=setTimeout(()=>{kodiPageSyncPending.delete(id);reject(new Error('Kodi ne répond pas à '+method+' après '+Math.round(timeoutMs/1000)+' s.'))},timeoutMs);
   kodiPageSyncPending.set(id,{resolve:value=>{clearTimeout(timer);resolve(value)},reject:error=>{clearTimeout(timer);reject(error)}});
   try{kodiPageSyncSocket.send(JSON.stringify({jsonrpc:'2.0',id,method,params}))}catch(error){clearTimeout(timer);kodiPageSyncPending.delete(id);reject(error)}
  });
@@ -206,37 +206,52 @@ async function kodiPageSyncConnect(host,port){
 function formatKodiFileSize(bytes){
  const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;
  while(value>=1024&&index<units.length-1){value/=1024;index++}
- return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index===0?0:1}).format(value)+' '+units[index];
-}
-async function kodiPageSyncFetchFileSizes(movies){
+ return new Intl.NumberFormat('fr-FR',{maximumFractiasync function kodiPageSyncFetchFileSizes(movies){
  const stored=await window.VideothequeDB.getSetting('kodiFileSizes');
  const cache=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{};
- const queue=[];
- let cachedCount=0;
+ const byDirectory=new Map();let cachedCount=0;
  movies.forEach(movie=>{
-  const file=String(movie.file||'');
-  if(!file)return;
+  const file=String(movie.file||'');if(!file)return;
   const cachedSize=Number(cache['file:'+file]);
-  if(Number.isFinite(cachedSize)&&cachedSize>0){movie.fileSize=cachedSize;cachedCount++}
-  else queue.push(movie);
+  if(Number.isFinite(cachedSize)&&cachedSize>0){movie.fileSize=cachedSize;cachedCount++;return}
+  const slash=Math.max(file.lastIndexOf('/'),file.lastIndexOf(String.fromCharCode(92)));if(slash<0)return;
+  const directory=file.slice(0,slash+1);if(!byDirectory.has(directory))byDirectory.set(directory,[]);byDirectory.get(directory).push(movie);
  });
- const status=document.querySelector('#kodiSyncStatus');
- if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+queue.length+' à récupérer…';
- let next=0,done=0,updated=false;
- await Promise.all(Array.from({length:Math.min(5,queue.length)},async()=>{
-  while(next<queue.length){
-   const movie=queue[next++],file=String(movie.file);
+ const status=document.querySelector('#kodiSyncStatus'),directories=[...byDirectory.entries()];
+ const normalizePath=value=>{let path=String(value||'').split(String.fromCharCode(92)).join('/');while(path.endsWith('/'))path=path.slice(0,-1);return path};
+ let groupedDone=0,fallbackQueue=[],updated=false;
+ if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · lecture de '+directories.length+' dossier(s)…';
+ for(let index=0;index<directories.length;index++){
+  const [directory,group]=directories[index];
+  if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · dossier '+(index+1)+' / '+directories.length+' ('+group.length+' film(s))…';
+  try{
+   const result=await kodiPageSyncRpc('Files.GetDirectory',{directory,media:'video',properties:['size']},90000);
+   const entries=Array.isArray(result?.files)?result.files:[];
+   const sizes=new Map(entries.map(entry=>[normalizePath(entry.file),entry]));
+   for(const movie of group){
+    const file=String(movie.file||''),entry=sizes.get(normalizePath(file)),size=Number(entry?.size);
+    if(entry&&Number.isFinite(size)&&size>0){movie.fileSize=size;cache['file:'+file]=size;updated=true;groupedDone++}
+    else fallbackQueue.push(movie);
+   }
+  }catch(error){fallbackQueue.push(...group)}
+ }
+ let next=0,fallbackDone=0;
+ await Promise.all(Array.from({length:Math.min(5,fallbackQueue.length)},async()=>{
+  while(next<fallbackQueue.length){
+   const movie=fallbackQueue[next++],file=String(movie.file||'');
    try{
     const result=await kodiPageSyncRpc('Files.GetFileDetails',{file,media:'video',properties:['size']});
     const size=Number(result?.filedetails?.size);
     if(Number.isFinite(size)&&size>0){movie.fileSize=size;cache['file:'+file]=size;updated=true}
-   }catch(error){/* La taille reste inconnue si Kodi ne peut pas accéder au fichier. */}
-   done++;
-   if(done%20===0||done===queue.length){if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · récupération : '+done+' / '+queue.length+'…'}
+   }catch(error){/* Taille inconnue si Kodi ne peut pas accéder au fichier. */}
+   fallbackDone++;
+   if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+groupedDone+' taille(s) groupées · vérification individuelle '+fallbackDone+' / '+fallbackQueue.length+'…';
   }
  }));
  if(updated)await window.VideothequeDB.setSetting('kodiFileSizes',cache);
- if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+done+' nouvelle(s) vérifiée(s).';
+ if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+groupedDone+' taille(s) récupérées par dossier · '+fallbackDone+' vérification(s) individuelle(s).';
+}
+e(s) réutilisée(s) · '+done+' nouvelle(s) vérifiée(s).';
 }
 async function kodiPageSyncFetchMovies(){
  const all=[];let start=0,total=Infinity;const pageSize=200;
