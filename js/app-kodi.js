@@ -161,7 +161,8 @@ function renderKodiMovies(){
   const personal=local&&local.r!=null?'<span class="badge personal-rating poster-personal-rating '+rcls(Number(local.r))+'">'+fmtR(local.r)+'<small>/10</small></span>':'';
   const rating=local&&tmdbRatings.has(local.id)?'<span class="badge tmdb">'+fmtR(tmdbRatings.get(local.id))+'</span>':'';
   const watched=local&&local.w?'<span class="poster-date">'+EYE+'<span>Vu le '+fmtD(local.w)+'</span></span>':'';
-  const body='<div class="poster">'+poster+rating+personal+watched+'</div><div class="card-heading"><h2>'+esc(m.title||'Titre inconnu')+'</h2></div>'+(m.fileName?'<div class="meta kodi-filename" title="'+esc(m.fileName)+'">'+esc(m.fileName)+'</div>':'')+'<div class="meta">'+(m.year?esc(m.year):'')+'</div>';
+  const fileSize=Number.isFinite(Number(m.fileSize))&&Number(m.fileSize)>0?formatKodiFileSize(Number(m.fileSize)):'Taille inconnue';
+  const body='<div class="poster">'+poster+rating+personal+watched+'</div><div class="card-heading"><h2>'+esc(m.title||'Titre inconnu')+'</h2></div>'+(m.fileName?'<div class="meta kodi-filename" title="'+esc(m.fileName)+'">'+esc(m.fileName)+'</div>':'')+'<div class="meta">'+fileSize+'</div>';
   return tmdbId?'<a class="kodi-card" href="'+esc(filmHref('t'+tmdbId,local&&local.t||m.title))+'">'+body+'</a>':'<article class="kodi-card">'+body+'<div class="meta">Identifiant TMDB absent</div></article>';
  }).join('');
  const count=movies.length,empty=kodiMoviesSnapshot.length===0;
@@ -197,6 +198,27 @@ async function kodiPageSyncConnect(host,port){
   kodiPageSyncSocket.onclose=()=>{if(!settled)fail(new Error('Kodi a fermé la connexion.'))};
  });
 }
+function formatKodiFileSize(bytes){
+ const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;
+ while(value>=1024&&index<units.length-1){value/=1024;index++}
+ return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index===0?0:1}).format(value)+' '+units[index];
+}
+async function kodiPageSyncFetchFileSizes(movies){
+ const queue=movies.map((movie,index)=>({movie,index})).filter(item=>item.movie.file);
+ let next=0,done=0;
+ await Promise.all(Array.from({length:Math.min(5,queue.length)},async()=>{
+  while(next<queue.length){
+   const item=queue[next++];
+   try{
+    const result=await kodiPageSyncRpc('Files.GetFileDetails',{file:String(item.movie.file),media:'video',properties:['size']});
+    const size=Number(result?.filedetails?.size);
+    if(Number.isFinite(size)&&size>0)item.movie.fileSize=size;
+   }catch(error){/* La taille reste inconnue si Kodi ne peut pas accéder au fichier. */}
+   done++;
+   if(done%20===0||done===queue.length){const status=document.querySelector('#kodiSyncStatus');if(status)status.textContent='Récupération des tailles : '+done+' / '+queue.length+' fichiers…'}
+  }
+ }));
+}
 async function kodiPageSyncFetchMovies(){
  const all=[];let start=0,total=Infinity;const pageSize=200;
  while(start<total){
@@ -231,11 +253,13 @@ async function syncKodiPage(){
   await kodiPageSyncConnect(String(host),port);
   if(status)status.textContent='Synchronisation de la bibliothèque Kodi…';
   const [movies,currentPlaying]=await Promise.all([kodiPageSyncFetchMovies(),kodiPageSyncCurrentMovie()]);
+  if(status)status.textContent='Récupération des tailles des fichiers vidéo…';
+  await kodiPageSyncFetchFileSizes(movies);
   const currentFile=currentPlaying?.file||'',currentDate=currentPlaying?kodiPageLocalDate():null;
   const snapshot={syncedAt:new Date().toISOString(),movies:movies.map(movie=>{
    const ids=movie.uniqueid||{},raw=ids.tmdb??ids.tmdbid??ids.themoviedb,value=raw&&typeof raw==='object'?(raw.value??raw.id):raw,match=String(value??'').match(/^\s*(\d+)\s*$/),tmdbId=match?match[1]:null,movieId=Number(movie.movieid)||null,file=String(movie.file||'');
    const isPlaying=Boolean(currentPlaying&&((currentPlaying.tmdbId&&tmdbId===currentPlaying.tmdbId)||(currentPlaying.movieId&&movieId===currentPlaying.movieId)||(currentFile&&file===currentFile)));
-   return {movieId,tmdbId,title:String(movie.title||movie.originaltitle||'Titre inconnu'),year:Number(movie.year)||null,playcount:Number(movie.playcount)||0,lastplayed:movie.lastplayed||null,sortDate:isPlaying?currentDate:(movie.lastplayed||null),dateAdded:movie.dateadded||null,fileName:(file.split(/[?#]/,1)[0].split(/[\\\\/]/).pop()||'')};
+   return {movieId,tmdbId,title:String(movie.title||movie.originaltitle||'Titre inconnu'),year:Number(movie.year)||null,fileSize:Number.isFinite(Number(movie.fileSize))&&Number(movie.fileSize)>0?Number(movie.fileSize):null,playcount:Number(movie.playcount)||0,lastplayed:movie.lastplayed||null,sortDate:isPlaying?currentDate:(movie.lastplayed||null),dateAdded:movie.dateadded||null,fileName:(file.split(/[?#]/,1)[0].split(/[\\\\/]/).pop()||'')};
   }).sort((a,b)=>a.title.localeCompare(b.title,'fr',{sensitivity:'base'}))};
   await window.VideothequeDB.setSetting('kodiMovies',snapshot);
   await loadKodiSnapshot();
@@ -253,7 +277,7 @@ function renderKodiPage(){
  const root=$('#kodiPage');
  const date=kodiSnapshotSyncedAt?new Date(kodiSnapshotSyncedAt).toLocaleString('fr-FR'):'';
  kodiPageQuery='';kodiPageSort='lastplayed';kodiPageDirection=-1;
- root.innerHTML='<div class="topbar"><button class="btn alt" id="kodiPageBack" type="button">← Ma vidéothèque</button></div><h1>Films présents sur Kodi</h1><input class="kodi-page-search" id="kodiPageSearch" type="search" placeholder="Rechercher un film…" aria-label="Rechercher dans les films Kodi"><div class="kodi-page-controls"><button class="btn alt kodi-filter-toggle" id="kodiPageFilterToggle" type="button" aria-expanded="false">Filtres</button><select id="kodiPageSort" aria-label="Trier les films Kodi"><option value="dateadded">Date d’ajout</option><option value="title">Titre</option><option value="year">Année</option><option value="rating">Note personnelle</option><option value="watched">Date de visionnage</option><option value="playcount">Nombre de lectures Kodi</option><option value="lastplayed">Dernière lecture Kodi</option></select><button class="btn alt sort-direction" id="kodiPageDirection" type="button" aria-label="Tri décroissant">↓</button></div><div class="mute kodi-page-summary"><span>Dernière synchronisation : <span id="kodiLastSyncDate">'+(date?esc(date):'aucune')+'</span></span><button class="kodi-sync-button" id="kodiPageSync" type="button" aria-label="Synchroniser avec Kodi" title="Synchroniser avec Kodi"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button></div><p class="mute kodi-sync-status" id="kodiSyncStatus" role="status" aria-live="polite"></p><div id="kodiPageFilters" class="kodi-page-filters hide"><div class="kodi-filter-fields"><label>Durée (minutes)<span class="two"><input id="kodiMmin" type="number" min="0" placeholder="min"><input id="kodiMmax" type="number" min="0" placeholder="max"></span></label><label>Genre<select id="kodiGenre"><option value="">Tous</option></select></label></div><label class="kodi-hide-watched-filter"><input id="kodiHideWatched" type="checkbox"><span>Non vus</span></label><label class="kodi-prime-filter"><input id="kodiPrimeFilter" type="checkbox"><span>Prime Video</span></label><p class="mute kodi-prime-status" id="kodiPrimeStatus" role="status" aria-live="polite"></p><button class="btn alt" id="kodiResetFilters" type="button">Réinitialiser les filtres</button></div><p class="mute kodi-page-count" id="kodiPageCount" aria-live="polite"></p><div id="kodiGrid"></div><p class="mute kodi-prime-attribution">Données de disponibilité fournies par <a href="https://www.justwatch.com/fr" target="_blank" rel="noopener noreferrer">JustWatch</a> via TMDB.</p>';
+ root.innerHTML='<div class="topbar"><button class="btn alt" id="kodiPageBack" type="button">← Ma vidéothèque</button></div><h1>Films présents sur Kodi</h1><input class="kodi-page-search" id="kodiPageSearch" type="search" placeholder="Rechercher un film…" aria-label="Rechercher dans les films Kodi"><div class="kodi-page-controls"><button class="btn alt kodi-filter-toggle" id="kodiPageFilterToggle" type="button" aria-expanded="false">Filtres</button><select id="kodiPageSort" aria-label="Trier les films Kodi"><option value="dateadded">Date d’ajout</option><option value="title">Titre</option><option value="size">Taille du fichier</option><option value="rating">Note personnelle</option><option value="watched">Date de visionnage</option><option value="playcount">Nombre de lectures Kodi</option><option value="lastplayed">Dernière lecture Kodi</option></select><button class="btn alt sort-direction" id="kodiPageDirection" type="button" aria-label="Tri décroissant">↓</button></div><div class="mute kodi-page-summary"><span>Dernière synchronisation : <span id="kodiLastSyncDate">'+(date?esc(date):'aucune')+'</span></span><button class="kodi-sync-button" id="kodiPageSync" type="button" aria-label="Synchroniser avec Kodi" title="Synchroniser avec Kodi"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg></button></div><p class="mute kodi-sync-status" id="kodiSyncStatus" role="status" aria-live="polite"></p><div id="kodiPageFilters" class="kodi-page-filters hide"><div class="kodi-filter-fields"><label>Durée (minutes)<span class="two"><input id="kodiMmin" type="number" min="0" placeholder="min"><input id="kodiMmax" type="number" min="0" placeholder="max"></span></label><label>Genre<select id="kodiGenre"><option value="">Tous</option></select></label></div><label class="kodi-hide-watched-filter"><input id="kodiHideWatched" type="checkbox"><span>Non vus</span></label><label class="kodi-prime-filter"><input id="kodiPrimeFilter" type="checkbox"><span>Prime Video</span></label><p class="mute kodi-prime-status" id="kodiPrimeStatus" role="status" aria-live="polite"></p><button class="btn alt" id="kodiResetFilters" type="button">Réinitialiser les filtres</button></div><p class="mute kodi-page-count" id="kodiPageCount" aria-live="polite"></p><div id="kodiGrid"></div><p class="mute kodi-prime-attribution">Données de disponibilité fournies par <a href="https://www.justwatch.com/fr" target="_blank" rel="noopener noreferrer">JustWatch</a> via TMDB.</p>';
  $('#kodiPageBack').onclick=()=>{location.hash=''};
  $('#kodiPageSync').onclick=syncKodiPage;
  $('#kodiPageSearch').addEventListener('input',e=>{kodiPageQuery=e.target.value;renderKodiMovies()});
