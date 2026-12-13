@@ -326,7 +326,7 @@ header .bar{width:100%;margin:0}
 #kodiPage{max-width:1400px;margin:0 auto;padding:0 14px 50px}
 #kodiPage h1{font:600 clamp(1.6rem,4vw,2.2rem)/1.1 Georgia,serif;margin:6px 0 10px}
 .kodi-page-search{display:block;width:100%;min-height:44px;margin:0 0 8px;padding:11px 15px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:inherit}
-.kodi-page-summary{margin:8px 0 14px}
+.kodi-page-summary{margin:8px 0 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.kodi-sync-button{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--muted);cursor:pointer}.kodi-sync-button:hover{color:var(--text);border-color:var(--muted)}.kodi-sync-button:disabled{opacity:.5;cursor:wait}.kodi-sync-status{min-height:0;margin:0 0 10px}
 .kodi-page-controls{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;margin:0 0 4px}.kodi-page-controls .kodi-filter-toggle{white-space:nowrap;display:inline-flex;align-items:center;gap:7px;margin:0}.kodi-page-controls select{flex:1;min-width:0;min-height:42px}.kodi-page-controls .sort-direction{flex:0 0 46px;min-width:46px;min-height:44px;padding:4px;font-size:1.8rem;font-weight:800;line-height:1}
 .kodi-page-count{margin:8px 0 12px}
 #kodiGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 14px}
