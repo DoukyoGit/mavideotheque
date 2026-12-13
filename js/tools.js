@@ -188,7 +188,8 @@ async function kodiTestDirectorySizes(){
  }catch(error){status.className='status bad';status.textContent='Test impossible : '+(error.message||error)}
  finally{kodiDisconnect();kodiBusy=false;$('#kodiTestDirectorySizes').disabled=false;$('#kodiTest').disabled=false;$('#kodiCompare').disabled=false}
 }
-function kodiTestNormalizePath(value){return String(value||'').split(String.fromCharCode(92)).join('/').replace(new RegExp('/+{const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
+function kodiTestNormalizePath(value){let path=String(value||'').split(String.fromCharCode(92)).join('/');while(path.endsWith('/'))path=path.slice(0,-1);return path}
+function formatKodiTestBytes(bytes){const units=['o','Ko','Mo','Go','To'];let value=bytes,index=0;while(value>=1024&&index<units.length-1){value/=1024;index++}return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index?1:0}).format(value)+' '+units[index]}
 
 function setKodiWorkflow(){setWorkflow('kodi')}
 let duplicateGroups=[];
