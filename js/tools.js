@@ -29,8 +29,8 @@ let kodiSocket=null,kodiRequestId=0,kodiPending=new Map(),kodiBusy=false;
 function kodiSetStatus(id,message,kind=''){const el=$('#'+id);el.classList.remove('hide');el.className='status'+(kind?' '+kind:'');el.textContent=message}
 async function restoreKodiIp(){
  try{
-  const saved=await window.VideothequeDB.getSetting('kodiIp');
-  if(saved){$('#kodiHost').value=saved;kodiSetStatus('kodiIpState','Adresse Kodi chargée depuis IndexedDB.','good')}
+  const [saved,savedPort]=await Promise.all([window.VideothequeDB.getSetting('kodiIp'),window.VideothequeDB.getSetting('kodiPort')]);
+  if(saved){$('#kodiHost').value=saved;if(Number.isInteger(Number(savedPort))&&Number(savedPort)>0&&Number(savedPort)<=65535)$('#kodiPort').value=String(savedPort);kodiSetStatus('kodiIpState','Adresse Kodi chargée depuis IndexedDB.','good')}
   else kodiSetStatus('kodiIpState','Aucune adresse Kodi enregistrée.','');
  }catch(e){kodiSetStatus('kodiIpState','Impossible de lire l’adresse Kodi : '+e.message,'bad')}
 }
@@ -38,15 +38,15 @@ async function saveKodiIp(){
  try{
   const address=kodiAddress();
   $('#saveKodiIp').disabled=true;
-  await window.VideothequeDB.setSetting('kodiIp',address.host);
-  kodiSetStatus('kodiIpState','Adresse Kodi enregistrée dans IndexedDB sur cet appareil.','good');
+  await Promise.all([window.VideothequeDB.setSetting('kodiIp',address.host),window.VideothequeDB.setSetting('kodiPort',address.port)]);
+  kodiSetStatus('kodiIpState','Adresse Kodi et port enregistrés dans IndexedDB sur cet appareil.','good');
  }catch(e){kodiSetStatus('kodiIpState','Impossible d’enregistrer l’adresse : '+e.message,'bad')}
  finally{$('#saveKodiIp').disabled=false}
 }
 async function clearKodiIp(){
  $('#clearKodiIp').disabled=true;
  try{
-  await window.VideothequeDB.deleteSetting('kodiIp');
+  await Promise.all([window.VideothequeDB.deleteSetting('kodiIp'),window.VideothequeDB.deleteSetting('kodiPort')]);
   $('#kodiHost').value='';
   kodiSetStatus('kodiIpState','Adresse Kodi effacée de la base IndexedDB.','good');
  }catch(e){kodiSetStatus('kodiIpState','Impossible d’effacer l’adresse : '+e.message,'bad')}
@@ -57,7 +57,7 @@ function kodiDisconnect(){if(kodiSocket){try{kodiSocket.close()}catch{}}kodiSock
 function kodiRpc(method,params={}){return new Promise((resolve,reject)=>{if(!kodiSocket||kodiSocket.readyState!==WebSocket.OPEN){reject(new Error('Aucune connexion Kodi active.'));return}const id=++kodiRequestId,timer=setTimeout(()=>{kodiPending.delete(id);reject(new Error('Kodi ne répond pas à '+method+'.'))},15000);kodiPending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v)},reject:e=>{clearTimeout(timer);reject(e)}});try{kodiSocket.send(JSON.stringify({jsonrpc:'2.0',id,method,params}))}catch(e){clearTimeout(timer);kodiPending.delete(id);reject(e)}})}
 async function kodiConnect(){const {url}=kodiAddress();kodiDisconnect();return new Promise((resolve,reject)=>{let settled=false;const fail=e=>{if(settled)return;settled=true;kodiDisconnect();reject(e)};try{kodiSocket=new WebSocket(url)}catch(e){reject(new Error('Impossible de démarrer la connexion : '+e.message));return}const timer=setTimeout(()=>fail(new Error('Délai dépassé. Vérifie l’adresse IP, le port 9090 et le réglage de contrôle à distance dans Kodi.')),10000);kodiSocket.onopen=async()=>{try{const pong=await kodiRpc('JSONRPC.Ping');if(pong!=='pong')throw new Error('Réponse inattendue de Kodi.');if(!settled){settled=true;clearTimeout(timer);resolve(true)}}catch(e){clearTimeout(timer);fail(e)}};kodiSocket.onmessage=event=>{let data;try{data=JSON.parse(event.data)}catch{return}if(data.id!==undefined&&kodiPending.has(data.id)){const p=kodiPending.get(data.id);kodiPending.delete(data.id);if(data.error)p.reject(new Error(data.error.message||'Erreur JSON-RPC Kodi.'));else p.resolve(data.result)}};kodiSocket.onerror=()=>{clearTimeout(timer);fail(new Error('Connexion refusée ou bloquée. Vérifie le réglage de contrôle à distance et le port 9090.'))};kodiSocket.onclose=()=>{if(!settled)fail(new Error('Kodi a fermé la connexion.'))}})}
 async function kodiEnsureConnected(){if(kodiSocket&&kodiSocket.readyState===WebSocket.OPEN)return true;await kodiConnect();return true}
-async function kodiFetchMovies(){const all=[];let start=0,total=Infinity;const pageSize=200;while(start<total){const result=await kodiRpc('VideoLibrary.GetMovies',{properties:['title','originaltitle','year','playcount','uniqueid','imdbnumber','lastplayed','file'],limits:{start,end:start+pageSize},sort:{method:'title',order:'ascending'}});const movies=result.movies||[],limits=result.limits||{};all.push(...movies);total=Number(limits.total??all.length);if(!movies.length)break;start+=movies.length;if(movies.length<pageSize)break;kodiSetStatus('kodiCompareStatus','Récupération des films Kodi : '+Math.min(all.length,total)+' / '+total+'…')}return all}
+async function kodiFetchMovies(){const all=[];let start=0,total=Infinity;const pageSize=200;while(start<total){const result=await kodiRpc('VideoLibrary.GetMovies',{properties:['title','originaltitle','year','playcount','uniqueid','imdbnumber','lastplayed','dateadded','file'],limits:{start,end:start+pageSize},sort:{method:'title',order:'ascending'}});const movies=result.movies||[],limits=result.limits||{};all.push(...movies);total=Number(limits.total??all.length);if(!movies.length)break;start+=movies.length;if(movies.length<pageSize)break;kodiSetStatus('kodiCompareStatus','Récupération des films Kodi : '+Math.min(all.length,total)+' / '+total+'…')}return all}
 async function kodiGetCurrentPlayingMovie(){
  try{
   const players=await kodiRpc('Player.GetActivePlayers');
@@ -112,7 +112,7 @@ async function kodiCompare(){
   const kodiSnapshot={syncedAt:new Date().toISOString(),movies:kodiMovies.map(m=>{
    const tmdbId=kodiTmdbId(m),movieId=Number(m.movieid)||null,file=String(m.file||'');
    const isPlaying=Boolean(currentPlaying&&((currentPlaying.tmdbId&&tmdbId===currentPlaying.tmdbId)||(currentPlaying.movieId&&movieId===currentPlaying.movieId)||(currentFile&&file===currentFile)));
-   return {movieId,tmdbId,title:String(m.title||m.originaltitle||'Titre inconnu'),year:Number(m.year)||null,playcount:Number(m.playcount)||0,lastplayed:m.lastplayed||null,sortDate:isPlaying?currentDate:(m.lastplayed||null),fileName:kodiFileName(m.file)};
+   return {movieId,tmdbId,title:String(m.title||m.originaltitle||'Titre inconnu'),year:Number(m.year)||null,playcount:Number(m.playcount)||0,lastplayed:m.lastplayed||null,sortDate:isPlaying?currentDate:(m.lastplayed||null),dateAdded:m.dateadded||null,fileName:kodiFileName(m.file)};
   }).sort((a,b)=>a.title.localeCompare(b.title,'fr',{sensitivity:'base'}))};
   await window.VideothequeDB.setSetting('kodiMovies',kodiSnapshot);
   const appFilms=appIndex.films,byTmdb=new Map(),ignoredValue=await window.VideothequeDB.getSetting('kodiIgnoredMovies'),ignored=new Set(Array.isArray(ignoredValue)?ignoredValue:[]);
