@@ -13,11 +13,32 @@ async function readWishlist(){const value=await window.VideothequeDB.getSetting(
 async function writeWishlist(items){await window.VideothequeDB.setSetting(WISHLIST_KEY,items)}
 function wishlistSnapshot(f){const t=f.tmdb||{},c=f.csv||{};return {id:String(f.id),title:t.title||c.title||'Film sans titre',year:Number((t.releaseDate||'').slice(0,4))||c.year||null,releaseDate:t.releaseDate||null,posterPath:t.posterPath||null,overview:t.overview||'',voteAverage:Number(t.voteAverage)||null,addedAt:new Date().toISOString()}}
 async function toggleWishlist(id){const items=await readWishlist(),key=String(id),index=items.findIndex(item=>String(item.id)===key);let next,added;if(index>=0){next=items.filter(item=>String(item.id)!==key);added=false}else{const record=await getOrFetchTmdbDetail(key);next=[...items,wishlistSnapshot(record)];added=true}await writeWishlist(next);return {added,items:next}}
+async function fetchFrenchReleaseDate(tmdbId){
+ const token=await window.VideothequeDB.getSetting('tmdbToken');
+ if(!token)return null;
+ const data=await window.VideothequeTMDB.request(token,'/movie/'+encodeURIComponent(String(tmdbId).replace(/^t/,''))+'/release_dates');
+ const releases=(data.results||[]).find(country=>country.iso_3166_1==='FR')?.release_dates||[];
+ const dates=releases.map(item=>(item.release_date||'').slice(0,10)).filter(date=>/^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
+ return dates[0]||null;
+}
 async function showWishlist(){
  const el=$('#detail');el.classList.remove('hide');el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><p class="mute">Chargement de la liste…</p>';
- try{const items=(await readWishlist()).sort((a,b)=>String(b.addedAt||'').localeCompare(String(a.addedAt||'')));if(location.hash!=='#wishlist')return;
- const cards=items.map(item=>{const title=item.title||'Film sans titre',local=ALL.find(f=>f.id===item.id),poster=item.posterPath?'<img loading="lazy" decoding="async" src="'+IMG+'w342'+esc(item.posterPath)+'" alt="">':'<div class="noimg">'+esc(title.slice(0,2))+'</div>',rating=item.voteAverage!=null?'<span class="badge tmdb" title="Note moyenne TMDB">'+fmtR(Number(item.voteAverage))+'</span>':'',personal=local&&local.r!=null?'<span class="badge '+rcls(Number(local.r))+'" title="Ma note : '+fmtR(local.r)+' / 10">'+fmtR(local.r)+'</span>':'',release=item.releaseDate?fmtLong(item.releaseDate):(item.year?String(item.year):'Date de sortie inconnue');return '<a class="saga-row" href="'+esc(filmHref(item.id,title))+'"><div class="saga-cover">'+poster+'<div class="saga-ratings">'+rating+personal+'</div></div><div class="saga-info"><h3>'+esc(title)+'</h3><div class="saga-release">'+esc(release)+'</div>'+(item.overview?'<p class="saga-overview">'+esc(item.overview)+'</p>':'<p class="saga-overview mute">Synopsis non disponible.</p>')+'</div></a>'}).join('');
- el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><div class="wishlist-heading"><h1>Ma liste d’envies</h1><p class="meta-line">'+items.length+' film(s) à voir</p></div>'+(cards?'<div class="saga-grid wishlist-grid">'+cards+'</div>':'<p class="mute wishlist-empty">Ta liste est vide. Depuis une fiche de film, utilise le bouton « Ajouter à ma liste d’envies » pour conserver les films que tu souhaites voir.</p>');document.title='Ma liste d’envies · Ma vidéothèque';
+ try{
+  let items=(await readWishlist()).sort((a,b)=>String(b.addedAt||'').localeCompare(String(a.addedAt||'')));
+  if(location.hash!=='#wishlist')return;
+  const token=await window.VideothequeDB.getSetting('tmdbToken');
+  if(token){
+   let changed=false;
+   items=await Promise.all(items.map(async item=>{
+    if(Object.prototype.hasOwnProperty.call(item,'releaseDateFR'))return item;
+    try{item={...item,releaseDateFR:await fetchFrenchReleaseDate(item.id)};changed=true}catch(error){console.warn('Date de sortie française indisponible pour',item.id,error)}
+    return item;
+   }));
+   if(changed)await writeWishlist(items);
+  }
+  if(location.hash!=='#wishlist')return;
+  const cards=items.map(item=>{const title=item.title||'Film sans titre',local=ALL.find(f=>f.id===item.id),poster=item.posterPath?'<img loading="lazy" decoding="async" src="'+IMG+'w342'+esc(item.posterPath)+'" alt="">':'<div class="noimg">'+esc(title.slice(0,2))+'</div>',rating=item.voteAverage!=null?'<span class="badge tmdb" title="Note moyenne TMDB">'+fmtR(Number(item.voteAverage))+'</span>':'',personal=local&&local.r!=null?'<span class="badge '+rcls(Number(local.r))+'" title="Ma note : '+fmtR(local.r)+' / 10">'+fmtR(local.r)+'</span>':'',release=item.releaseDateFR?fmtLong(item.releaseDateFR):'Date de sortie française inconnue';return '<a class="saga-row" href="'+esc(filmHref(item.id,title))+'"><div class="saga-cover">'+poster+'<div class="saga-ratings">'+rating+personal+'</div></div><div class="saga-info"><h3>'+esc(title)+'</h3><div class="saga-release">'+esc(release)+'</div>'+(item.overview?'<p class="saga-overview">'+esc(item.overview)+'</p>':'<p class="saga-overview mute">Synopsis non disponible.</p>')+'</div></a>'}).join('');
+  el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><div class="wishlist-heading"><h1>Ma liste d’envies</h1><p class="meta-line">'+items.length+' film(s) à voir</p></div>'+(cards?'<div class="saga-grid wishlist-grid">'+cards+'</div>':'<p class="mute wishlist-empty">Ta liste est vide. Depuis une fiche de film, utilise le bouton « Ajouter à ma liste d’envies » pour conserver les films que tu souhaites voir.</p>');document.title='Ma liste d’envies · Ma vidéothèque';
  }catch(error){if(location.hash==='#wishlist')el.innerHTML='<div class="topbar"><button class="btn alt" id="back" type="button">Ma vidéothèque</button></div><p class="mute">Impossible de charger la liste : '+esc(error.message||String(error))+'</p>'}
 }
 
