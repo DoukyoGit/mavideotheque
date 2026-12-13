@@ -209,20 +209,34 @@ function formatKodiFileSize(bytes){
  return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:index===0?0:1}).format(value)+' '+units[index];
 }
 async function kodiPageSyncFetchFileSizes(movies){
- const queue=movies.map((movie,index)=>({movie,index})).filter(item=>item.movie.file);
- let next=0,done=0;
+ const stored=await window.VideothequeDB.getSetting('kodiFileSizes');
+ const cache=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{};
+ const queue=[];
+ let cachedCount=0;
+ movies.forEach(movie=>{
+  const file=String(movie.file||'');
+  if(!file)return;
+  const cachedSize=Number(cache['file:'+file]);
+  if(Number.isFinite(cachedSize)&&cachedSize>0){movie.fileSize=cachedSize;cachedCount++}
+  else queue.push(movie);
+ });
+ const status=document.querySelector('#kodiSyncStatus');
+ if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+queue.length+' à récupérer…';
+ let next=0,done=0,updated=false;
  await Promise.all(Array.from({length:Math.min(5,queue.length)},async()=>{
   while(next<queue.length){
-   const item=queue[next++];
+   const movie=queue[next++],file=String(movie.file);
    try{
-    const result=await kodiPageSyncRpc('Files.GetFileDetails',{file:String(item.movie.file),media:'video',properties:['size']});
+    const result=await kodiPageSyncRpc('Files.GetFileDetails',{file,media:'video',properties:['size']});
     const size=Number(result?.filedetails?.size);
-    if(Number.isFinite(size)&&size>0)item.movie.fileSize=size;
+    if(Number.isFinite(size)&&size>0){movie.fileSize=size;cache['file:'+file]=size;updated=true}
    }catch(error){/* La taille reste inconnue si Kodi ne peut pas accéder au fichier. */}
    done++;
-   if(done%20===0||done===queue.length){const status=document.querySelector('#kodiSyncStatus');if(status)status.textContent='Récupération des tailles : '+done+' / '+queue.length+' fichiers…'}
+   if(done%20===0||done===queue.length){if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · récupération : '+done+' / '+queue.length+'…'}
   }
  }));
+ if(updated)await window.VideothequeDB.setSetting('kodiFileSizes',cache);
+ if(status)status.textContent=cachedCount+' taille(s) réutilisée(s) · '+done+' nouvelle(s) vérifiée(s).';
 }
 async function kodiPageSyncFetchMovies(){
  const all=[];let start=0,total=Infinity;const pageSize=200;
