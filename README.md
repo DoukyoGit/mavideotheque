@@ -14,7 +14,7 @@ Application web statique de gestion d’une vidéothèque personnelle.
 - Notes personnelles et dates de visionnage.
 - Export CSV compatible avec Letterboxd.
 - Sauvegarde complète, vérification et restauration.
-- Comparaison en lecture seule avec une bibliothèque Kodi du réseau local.
+- Comparaison en lecture seule avec une bibliothèque Kodi du réseau local, affichée par pages de 50 films.
 
 ## Données et stockage
 

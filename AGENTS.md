@@ -17,7 +17,7 @@
 - `js/tools.js` : fonctionnalités de la page Outils.
 - `js/app.js` : catalogue, affichage général, recherche locale, filtres et tri.
 - `js/app-film.js` : fiches de films et sagas.
-- `js/app-kodi.js` : affichage de la bibliothèque Kodi.
+- `js/app-kodi.js` : affichage de la bibliothèque Kodi, avec pagination côté interface (50 films par page).
 - `js/app-init.js` : initialisation de l’application.
 - `js/app-discover.js` : découverte TMDB, recherche TMDB et transformation des données de films.
 
