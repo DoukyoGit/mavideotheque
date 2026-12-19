@@ -7,7 +7,7 @@ Application web statique de gestion d’une vidéothèque personnelle.
 
 ## Fonctions
 
-- Catalogue personnel : recherche, filtres, tri et statistiques.
+- Catalogue personnel : recherche, filtres et tri.
 - Recherche de films et fiches détaillées via TMDB.
 - Recherche libre de films sur TMDB par genres et mots-clés (minimum fixe de 500 votes), avec tri, pagination et masquage des films déjà vus.
 - Ajout explicite des films au catalogue.

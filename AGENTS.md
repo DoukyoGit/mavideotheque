@@ -9,7 +9,7 @@
 
 ## Architecture et fichiers
 
-- `index.html` : catalogue, fiches, découverte, Kodi et statistiques.
+- `index.html` : catalogue, fiches, découverte et Kodi.
 - `tools.html` : jeton TMDB, export Letterboxd, sauvegardes, doublons et comparaison Kodi.
 - `mavideotheque-db.js` : accès à IndexedDB et gestion des sauvegardes.
 - `js/common.js` : utilitaires réellement communs aux pages, exposés via `window.VideothequeCommon`.
@@ -18,7 +18,7 @@
 - `js/app.js` : catalogue, affichage général, recherche locale, filtres et tri.
 - `js/app-film.js` : fiches de films et sagas.
 - `js/app-kodi.js` : affichage de la bibliothèque Kodi.
-- `js/app-stats.js` : statistiques et initialisation de l’application.
+- `js/app-init.js` : initialisation de l’application.
 - `js/app-discover.js` : découverte TMDB, recherche TMDB et transformation des données de films.
 
 ### Ordre de chargement obligatoire
@@ -31,7 +31,7 @@ Dans `index.html`, charger dans cet ordre, sans `async` ni `defer` :
 4. `js/app.js`
 5. `js/app-film.js`
 6. `js/app-kodi.js`
-7. `js/app-stats.js`
+7. `js/app-init.js`
 8. `js/app-discover.js`
 
 Dans `tools.html`, charger `mavideotheque-db.js`, puis `js/common.js`, puis `js/tools.js`.
